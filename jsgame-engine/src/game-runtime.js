@@ -662,6 +662,10 @@ function geCreateRuntime() {
       this.animBp = data.animBp ?? null;
       this.animComp = data.animComp ?? '';
       this.anim = null;
+      // AI Controller z Ustawień klasy (AI Controller Class, Auto Possess AI) i kontroler, który teraz steruje aktorem.
+      this.aiControllerClass = data.aiController || null;
+      this.autoPossessAI = data.autoPossessAI ?? 'both';
+      this.controller = null;
       // Każdy aktor ma własne kopie komponentów, więc Construction Script i węzły zmieniają tylko jego.
       this.components = (data.components || []).map((c) => ({
         visible: true, collisionEnabled: true, active: true, ...c,
@@ -1061,6 +1065,669 @@ function geCreateRuntime() {
       else look.type = 'sprite';
     }
   }
+
+  // ---------- AI: Blackboard, Behavior Tree i AI Controller (jak w Unreal Engine) ----------
+  // Dane z edytora (game-ai.js): project.blackboards[id] = { name, keys: [{ name, type }] } i
+  // project.behaviorTrees[id] = { name, blackboard, root }. Węzeł drzewa: { id, type, kind: 'composite' | 'task',
+  // name, children, decorators, services, …ustawienia }. Kompozyty: selector, sequence, parallel (Simple Parallel)
+  // i run_bt (poddrzewo). Zadania: move_to, move_direct, wait, wait_bb, rotate_to, finish, play_sound, bp_task.
+  // Dekoratory: blackboard, compare_bb, is_at_location (warunki z Observer Aborts), cooldown, loop,
+  // conditional_loop, time_limit, force_success. Serwisy: default_focus, bp_service.
+
+  // Typy kluczy: bool, int, float, string, vector (pusty — null, jak FAISystem::InvalidLocation), object (aktor).
+  const BB_EMPTY = { bool: false, int: 0, float: 0, string: '', vector: null, object: null };
+  function bbCoerce(type, v) {
+    switch (type) {
+      case 'bool': return !!v;
+      case 'int': return Math.trunc(Number(v) || 0);
+      case 'float': return Number(v) || 0;
+      case 'string': return String(v ?? '');
+      case 'vector': return v && typeof v === 'object' && !(v instanceof Actor) ? vec(v.x, v.y) : v instanceof Actor ? v.location : null;
+      default: return v instanceof Actor ? v : null;
+    }
+  }
+
+  // Pamięć jednego AI Controllera: wartości kluczy z zasobu Blackboard (BB_).
+  class Blackboard {
+    constructor(game, id) {
+      const def = game.project.blackboards?.[id] ?? null;
+      this.assetId = def ? id : null;
+      this.name = def?.name ?? 'Blackboard';
+      this.types = new Map((def?.keys ?? []).map((k) => [k.name, k.type]));
+      this.values = new Map([...this.types].map(([k, t]) => [k, BB_EMPTY[t] ?? null]));
+    }
+    has(key) { return this.types.has(key); }
+    get(key) {
+      const v = this.values.get(key);
+      return v instanceof Actor && v.dead ? null : v ?? null;
+    }
+    set(key, value) {
+      const t = this.types.get(key);
+      if (!t) return false;
+      this.values.set(key, bbCoerce(t, value));
+      return true;
+    }
+    clear(key) {
+      if (this.types.has(key)) this.values.set(key, BB_EMPTY[this.types.get(key)] ?? null);
+    }
+    // „Is Set” jak w Unreal Engine: bool — prawda, liczba — nie zero, tekst — niepusty, wektor i aktor — jest.
+    isSet(key) {
+      const v = this.get(key);
+      switch (this.types.get(key)) {
+        case 'bool': return v === true;
+        case 'int': case 'float': return v !== 0;
+        case 'string': return v !== '';
+        default: return v != null;
+      }
+    }
+  }
+
+  const BB_OPS = {
+    '==': (a, b) => a === b, '!=': (a, b) => a !== b, '<': (a, b) => a < b,
+    '<=': (a, b) => a <= b, '>': (a, b) => a > b, '>=': (a, b) => a >= b
+  };
+  // Warunek dekoratora Blackboard (i Conditional Loop): d = { key, op, value }.
+  function bbTest(bb, d) {
+    if (!bb || !bb.has(d.key)) return false;
+    if (d.op === 'set') return bb.isSet(d.key);
+    if (d.op === 'notset') return !bb.isSet(d.key);
+    const v = bb.get(d.key);
+    if (bb.types.get(d.key) === 'string') {
+      const s = String(d.value ?? '');
+      if (d.op === 'contains') return v.includes(s);
+      if (d.op === 'notcontains') return !v.includes(s);
+      return d.op === '!=' ? v !== s : v === s;
+    }
+    return (BB_OPS[d.op] ?? BB_OPS['=='])(Number(v) || 0, Number(d.value) || 0);
+  }
+  const BT_CONDITIONS = new Set(['blackboard', 'compare_bb', 'is_at_location']);
+  // Ile węzłów może wejść w jednej klatce (pętla Loop z natychmiastowym zadaniem nie zawiesi gry).
+  const BT_BUDGET = 256;
+
+  // Wykonanie jednego drzewa (albo tła Simple Parallel). stack — aktywna gałąź od korzenia do zadania:
+  // ramki { node, idx (dziecko kompozytu), t0, svc (serwisy), obs (Observer Aborts niższych priorytetów), bg }.
+  // Wyniki: 'running', 'succeeded', 'failed', 'aborted'. loop — po końcu drzewo startuje od nowa (następna klatka).
+  class BTRunner {
+    constructor(brain, root, loop) {
+      this.brain = brain;
+      this.root = root;
+      this.loop = loop;
+      this.stack = [];
+      this.deferred = null;
+      this.restart = !!root;
+      this.done = !root;
+      this.halted = false;
+      this.steps = 0;
+      this.loops = new Map();
+    }
+    get game() { return this.brain.game; }
+    get ctrl() { return this.brain.ctrl; }
+    get bb() { return this.brain.ctrl.blackboard; }
+    top() { return this.stack[this.stack.length - 1] ?? null; }
+    kids(node) {
+      if (node.type !== 'run_bt') return node.children ?? [];
+      const sub = this.game.project.behaviorTrees?.[node.tree]?.root;
+      return sub ? [sub] : [];
+    }
+
+    tick(dt) {
+      if (this.halted) return;
+      this.steps = 0;
+      if (this.restart) {
+        this.restart = false;
+        this.done = false;
+        const r = this.run(this.root);
+        if (r !== 'running') this.complete(r);
+      } else if (this.deferred) {
+        const d = this.deferred;
+        this.deferred = null;
+        const r = this.run(d.node, d.again);
+        if (r !== 'running') this.bubble(r);
+      }
+      if (!this.stack.length || this.halted) return;
+      this.checkAborts();
+      this.stack.slice().forEach((f) => f.svc.forEach((s) => this.tickService(f, s, dt)));
+      for (const f of this.stack.slice()) {
+        if (!f.bg || !this.stack.includes(f)) continue;
+        f.bg.tick(dt);
+        // Simple Parallel (Delayed): główne zadanie skończyło się wcześniej i czekało na tło.
+        if (f.waitBg && f.bg.done && this.stack.includes(f)) {
+          f.waitBg = false;
+          this.abortAbove(f);
+          this.bubble(this.finish(f, f.mainResult));
+          return;
+        }
+      }
+      const t = this.top();
+      if (t?.node.kind === 'task') {
+        const r = this.tickTask(t, dt);
+        if (r !== 'running' && this.top() === t) this.bubble(this.finish(t, r));
+      }
+    }
+
+    // Wejście do węzła: dekoratory (warunki, Cooldown), serwisy, potem zadanie albo pierwsze dziecko.
+    // again — kolejny obieg Loop / Conditional Loop (bez sprawdzania warunków). Zwraca wynik albo 'running'.
+    run(node, again = false) {
+      if (!node || this.halted) return 'failed';
+      if (++this.steps > BT_BUDGET) {
+        this.deferred = { node, again };
+        return 'running';
+      }
+      if (!again) {
+        if (!this.canEnter(node)) return 'failed';
+        node.decorators.forEach((d) => {
+          if (d.type === 'loop') this.loops.set(d.id, d.infinite ? Infinity : Math.max(1, Math.trunc(Number(d.count)) || 1));
+        });
+      }
+      if (this.stack.length > 96) {
+        this.game.reportError(new Error('Behavior Tree jest za głęboki (Run Behavior Tree uruchamia sam siebie?)'), this.ctrl, 'BehaviorTree');
+        return 'failed';
+      }
+      const f = { node, idx: -1, t0: this.game.time, svc: [], obs: new Map(), bg: null };
+      this.stack.push(f);
+      f.svc = node.services.map((s) => this.startService(s));
+      const r = node.kind === 'task' ? this.startTask(f) : this.next(f, null);
+      return r === 'running' || this.halted ? r : this.finish(f, r);
+    }
+
+    canEnter(node) {
+      return node.decorators.every((d) => {
+        if (d.type === 'cooldown') return !(this.brain.cooldowns.get(d.id) > this.game.time);
+        return BT_CONDITIONS.has(d.type) ? this.cond(d) : true;
+      });
+    }
+
+    cond(d) {
+      const bb = this.bb;
+      let ok = true;
+      if (d.type === 'blackboard') ok = bbTest(bb, d);
+      else if (d.type === 'compare_bb') {
+        const a = bb?.get(d.key);
+        const b = bb?.get(d.key2);
+        const same = a instanceof Vec && b instanceof Vec ? a.x === b.x && a.y === b.y : a === b;
+        ok = d.op === '!=' ? !same : same;
+      } else if (d.type === 'is_at_location') {
+        const pawn = this.ctrl.getControlledPawn();
+        const p = this.goalPoint(d.key);
+        ok = !!pawn && !!p && Math.hypot(p.x - pawn.x, p.y - pawn.y) <= (Number(d.radius) || 0);
+      }
+      return d.inverse ? !ok : ok;
+    }
+
+    // Kompozyt wybiera kolejne dziecko po wyniku poprzedniego (r). Zwraca 'running' albo swój wynik.
+    next(f, r) {
+      const node = f.node;
+      const kids = this.kids(node);
+      for (;;) {
+        if (this.halted) return 'failed';
+        let idx;
+        if (node.type === 'parallel') {
+          if (f.idx >= 0) {
+            if (node.finish === 'delayed' && f.bg && !f.bg.done) {
+              f.bg.loop = false;
+              f.waitBg = true;
+              f.mainResult = r;
+              return 'running';
+            }
+            return r;
+          }
+          idx = 0;
+          if (kids[1]) f.bg = new BTRunner(this.brain, kids[1], true);
+        } else if (node.type === 'run_bt') {
+          if (f.idx >= 0) return r;
+          idx = 0;
+        } else if (node.type === 'selector') {
+          if (r === 'succeeded') return r;
+          idx = f.idx + 1;
+          if (idx >= kids.length) return 'failed';
+        } else {
+          if (r === 'failed') return r;
+          idx = f.idx + 1;
+          if (idx >= kids.length) return 'succeeded';
+        }
+        if (!kids[idx]) return 'failed';
+        f.idx = idx;
+        this.watch(f);
+        r = this.run(kids[idx]);
+        if (r === 'running') return r;
+      }
+    }
+
+    // Observer Aborts „Lower Priority”: zapamiętuje warunki rodzeństwa o wyższym priorytecie (na lewo).
+    watch(f) {
+      f.obs.clear();
+      const kids = this.kids(f.node);
+      for (let j = 0; j < f.idx; j++) {
+        kids[j].decorators.forEach((d) => {
+          if (BT_CONDITIONS.has(d.type) && (d.abort === 'lower' || d.abort === 'both')) f.obs.set(d.id, this.cond(d));
+        });
+      }
+    }
+
+    // Koniec węzła z ramki f (na szczycie): Force Success, serwisy, Cooldown, potem Loop i Conditional Loop.
+    finish(f, r) {
+      const node = f.node;
+      if (r !== 'aborted' && node.decorators.some((d) => d.type === 'force_success')) r = 'succeeded';
+      this.pop(f);
+      if (r === 'aborted' || this.halted) return r;
+      for (const d of node.decorators) {
+        if (d.type === 'loop') {
+          const left = (this.loops.get(d.id) ?? 1) - 1;
+          this.loops.set(d.id, left);
+          if (left > 0) return this.run(node, true);
+        }
+        if (d.type === 'conditional_loop' && bbTest(this.bb, d) !== !!d.inverse) return this.run(node, true);
+      }
+      return r;
+    }
+
+    pop(f) {
+      const i = this.stack.lastIndexOf(f);
+      if (i < 0) return;
+      this.stack.splice(i, 1);
+      f.svc.forEach((s) => this.stopService(s));
+      f.bg?.abortAll();
+      f.node.decorators.forEach((d) => {
+        if (d.type === 'cooldown') this.brain.cooldowns.set(d.id, this.game.time + (Number(d.time) || 0));
+      });
+    }
+
+    // Wynik r węzła, który już zszedł ze stosu, idzie w górę: rodzic wybiera następne dziecko albo sam kończy.
+    bubble(r) {
+      while (r !== 'running' && !this.halted) {
+        const p = this.top();
+        if (!p) {
+          this.complete(r);
+          return;
+        }
+        r = this.next(p, r);
+        if (r === 'running') return;
+        r = this.finish(p, r);
+      }
+    }
+
+    complete(r) {
+      if (this.halted) return;
+      this.result = r;
+      if (this.loop) this.restart = true;
+      else this.done = true;
+    }
+
+    abortAbove(f) {
+      while (this.stack.length && this.top() !== f) {
+        const t = this.top();
+        if (t.node.kind === 'task') this.abortTask(t);
+        this.pop(t);
+      }
+      this.deferred = null;
+    }
+
+    abortAll() {
+      while (this.stack.length) {
+        const t = this.top();
+        if (t.node.kind === 'task') this.abortTask(t);
+        this.pop(t);
+      }
+      this.deferred = null;
+      this.restart = false;
+      this.done = true;
+      this.halted = true;
+    }
+
+    // Observer Aborts i Time Limit — co klatkę, od korzenia w dół.
+    checkAborts() {
+      for (let i = 0; i < this.stack.length; i++) {
+        const f = this.stack[i];
+        // Self: warunek aktywnego węzła przestał być spełniony albo minął Time Limit — węzeł kończy się porażką.
+        const fail = f.node.decorators.some((d) => (BT_CONDITIONS.has(d.type) && (d.abort === 'self' || d.abort === 'both') && !this.cond(d))
+          || (d.type === 'time_limit' && this.game.time - f.t0 >= (Number(d.time) || 0)));
+        if (fail) {
+          this.abortAbove(f);
+          if (f.node.kind === 'task') this.abortTask(f);
+          this.pop(f);
+          this.bubble('failed');
+          return;
+        }
+        if (f.node.kind !== 'composite' || !f.obs.size) continue;
+        // Lower Priority: warunek węzła na lewo właśnie zaczął być spełniony — przerywa obecną gałąź i wchodzi w niego.
+        const kids = this.kids(f.node);
+        for (let j = 0; j < f.idx; j++) {
+          const child = kids[j];
+          for (const d of child.decorators) {
+            if (!f.obs.has(d.id)) continue;
+            const was = f.obs.get(d.id);
+            const now = this.cond(d);
+            f.obs.set(d.id, now);
+            if (was || !now || !this.canEnter(child)) continue;
+            this.abortAbove(f);
+            f.idx = j;
+            this.watch(f);
+            let r = this.run(child);
+            if (r === 'running') return;
+            r = this.next(f, r);
+            if (r !== 'running') this.bubble(this.finish(f, r));
+            return;
+          }
+        }
+      }
+    }
+
+    // Cel z klucza Blackboardu: aktor (śledzony na bieżąco) albo wektor; null — klucz pusty.
+    goalOf(key) {
+      const v = this.bb?.get(key);
+      if (v instanceof Actor) return { actor: v, loc: null };
+      if (v instanceof Vec) return { actor: null, loc: v };
+      return null;
+    }
+    goalPoint(key) {
+      const g = this.goalOf(key);
+      return g ? g.actor?.location ?? g.loc : null;
+    }
+
+    startTask(f) {
+      const n = f.node;
+      const g = this.game;
+      switch (n.type) {
+        case 'wait':
+          f.until = g.time + Math.max(0, (Number(n.time) || 0) + (Math.random() * 2 - 1) * (Number(n.deviation) || 0));
+          return 'running';
+        case 'wait_bb':
+          f.until = g.time + Math.max(0, Number(this.bb?.get(n.key)) || 0);
+          return 'running';
+        case 'move_to':
+        case 'move_direct': {
+          const goal = this.goalOf(n.key);
+          if (!goal) return 'failed';
+          f.move = this.ctrl.moveTo(goal.actor, goal.loc, n.radius, { path: n.type === 'move_to', overlap: n.overlap !== false });
+          return f.move.status === 'moving' ? 'running' : f.move.status === 'success' ? 'succeeded' : 'failed';
+        }
+        case 'rotate_to': return this.goalOf(n.key) && this.ctrl.getControlledPawn() ? 'running' : 'failed';
+        case 'finish': return n.result === 'failed' ? 'failed' : 'succeeded';
+        case 'play_sound':
+          if (n.sound) g.playSound(n.sound);
+          return 'succeeded';
+        case 'bp_task': {
+          const inst = this.brain.instance(n);
+          if (!inst) return 'failed';
+          f.inst = inst;
+          inst._result = null;
+          g.call(inst, 'receiveExecuteAI', this.ctrl, this.ctrl.getControlledPawn());
+          if (inst._result) return inst._result === 'aborted' ? 'failed' : inst._result;
+          // Bez Receive Execute AI i Receive Tick AI zadanie od razu się udaje (jak UBTTask_BlueprintBase).
+          return typeof inst.receiveExecuteAI === 'function' || typeof inst.receiveTickAI === 'function' ? 'running' : 'succeeded';
+        }
+      }
+      return 'failed';
+    }
+
+    tickTask(f, dt) {
+      const n = f.node;
+      const g = this.game;
+      switch (n.type) {
+        case 'wait':
+        case 'wait_bb':
+          return g.time >= f.until ? 'succeeded' : 'running';
+        case 'move_to':
+        case 'move_direct': {
+          // Observe Blackboard Value: nowy cel w Blackboardzie — idzie do niego bez przerywania zadania.
+          const goal = this.goalOf(n.key);
+          const m = f.move;
+          if (!goal) {
+            this.ctrl.stopMovement();
+            return 'failed';
+          }
+          if (m.status === 'moving' && (goal.actor !== m.actor || (goal.loc && (!m.loc || goal.loc.x !== m.loc.x || goal.loc.y !== m.loc.y)))) {
+            m.actor = goal.actor;
+            m.loc = goal.loc;
+            m.path = null;
+            m.best = Infinity;
+            m.bestAt = g.time;
+          }
+          return m.status === 'moving' ? 'running' : m.status === 'success' ? 'succeeded' : 'failed';
+        }
+        case 'rotate_to': {
+          const p = this.goalPoint(n.key);
+          if (!p || !this.ctrl.getControlledPawn()) return 'failed';
+          return this.ctrl.turnToward(p, dt) <= Math.max(0.5, Number(n.precision) || 10) ? 'succeeded' : 'running';
+        }
+        case 'bp_task': {
+          const inst = f.inst;
+          if (!inst._result) g.runTimers(inst, dt);
+          if (!inst._result) g.call(inst, 'receiveTickAI', this.ctrl, this.ctrl.getControlledPawn(), dt);
+          return inst._result === 'aborted' ? 'failed' : inst._result ?? 'running';
+        }
+      }
+      return 'succeeded';
+    }
+
+    abortTask(f) {
+      const n = f.node;
+      if (f.move && this.ctrl.moveReq === f.move) this.ctrl.stopMovement();
+      if (n.type === 'bp_task' && f.inst) {
+        this.game.call(f.inst, 'receiveAbortAI', this.ctrl, this.ctrl.getControlledPawn());
+        f.inst._result = 'aborted';
+      }
+    }
+
+    startService(s) {
+      const st = { def: s, next: this.game.time, last: this.game.time, inst: null };
+      if (s.type === 'bp_service') {
+        st.inst = this.brain.instance(s);
+        if (st.inst) this.game.call(st.inst, 'receiveActivationAI', this.ctrl, this.ctrl.getControlledPawn());
+      }
+      return st;
+    }
+
+    tickService(f, st, dt) {
+      if (!this.stack.includes(f) || this.halted) return;
+      const g = this.game;
+      const s = st.def;
+      if (st.inst) g.runTimers(st.inst, dt);
+      if (g.time < st.next) return;
+      const delta = g.time - st.last;
+      st.last = g.time;
+      st.next = g.time + Math.max(0, (Number(s.interval) || 0) + (Math.random() * 2 - 1) * (Number(s.deviation) || 0));
+      if (s.type === 'bp_service' && st.inst) g.call(st.inst, 'receiveTickAI', this.ctrl, this.ctrl.getControlledPawn(), delta);
+      if (s.type === 'default_focus') {
+        const goal = this.goalOf(s.key);
+        if (goal) this.ctrl.focus = goal;
+        else this.ctrl.clearFocus();
+      }
+    }
+
+    stopService(st) {
+      if (st.def.type === 'bp_service' && st.inst) this.game.call(st.inst, 'receiveDeactivationAI', this.ctrl, this.ctrl.getControlledPawn());
+      if (st.def.type === 'default_focus') this.ctrl.clearFocus();
+    }
+
+    // Id aktywnych węzłów (z tłem Simple Parallel) — do podglądu przy breakpoincie.
+    activeNodes(out = []) {
+      this.stack.forEach((f) => {
+        out.push(f.node);
+        f.bg?.activeNodes(out);
+      });
+      return out;
+    }
+  }
+
+  // Brain Component (UBehaviorTreeComponent): drzewo AI Controllera, Cooldowny i instancje węzłów z Blueprintów.
+  class BrainComponent {
+    constructor(ctrl, key) {
+      this.ctrl = ctrl;
+      this.game = ctrl.game;
+      this.tree = ctrl.game.project.behaviorTrees?.[key] ?? null;
+      this.cooldowns = new Map();
+      this.instances = new Map();
+      this.main = new BTRunner(this, this.tree?.root ?? null, true);
+      this.stopped = false;
+    }
+    // Zadanie albo serwis z Blueprintu (BTT_ / BTS_): jedna instancja na węzeł, zmienne zostają między uruchomieniami.
+    instance(node) {
+      if (!this.instances.has(node.id)) {
+        const Cls = this.game.classes.get(node.cls);
+        const ok = Cls && Cls.prototype instanceof BTNodeBlueprint;
+        if (!ok) this.game.reportError(new Error(`Węzeł „${node.name}” wskazuje usuniętą klasę Blueprint`), this.ctrl, 'BehaviorTree');
+        this.instances.set(node.id, ok ? new Cls(this.game, {
+          id: `${this.ctrl.id}.${node.id}`, name: `${this.ctrl.name}.${node.name}`, className: node.clsName ?? 'BTNode', vars: { ...(node.vars ?? {}) }, ownerController: this.ctrl
+        }) : null);
+      }
+      return this.instances.get(node.id);
+    }
+    tick(dt) {
+      if (!this.stopped) this.main.tick(dt);
+    }
+    stop() {
+      this.stopped = true;
+      this.main.abortAll();
+    }
+    restart() {
+      this.main.abortAll();
+      this.main = new BTRunner(this, this.tree?.root ?? null, true);
+      this.stopped = false;
+    }
+    activeNames() { return this.main.activeNodes().map((n) => n.name); }
+  }
+
+  // AI Controller: niewidzialny aktor, który steruje pionkiem (Possess) — tak jak Player Controller, tylko
+  // zamiast klawiszy ma Blackboard i Behavior Tree. Ruch: moveTo (Move To, AI MoveTo), a co klatkę Game.aiMoveStep
+  // dodaje pionkowi Add Movement Input w stronę celu (z omijaniem przeszkód — siatka i A*).
+  class AIController extends Actor {
+    constructor(game, data) {
+      super(game, { ...data, shape: 'none', collision: 'none', gravity: false, components: [] });
+      this.isAIController = true;
+      this.pawn = null;
+      this.blackboard = null;
+      this.brain = null;
+      this.moveReq = null;
+      this.focus = null;
+    }
+    getControlledPawn() { return this.pawn && !this.pawn.dead ? this.pawn : null; }
+    possess(pawn) {
+      if (!pawn || pawn.dead || pawn === this || pawn.isWidget || pawn.isAnim || pawn.isAIController || pawn.isBTNode || this.pawn === pawn) return;
+      if (this.pawn) this.unpossess();
+      if (pawn.controller && pawn.controller !== this) pawn.controller.unpossess?.();
+      this.pawn = pawn;
+      pawn.controller = this;
+      this.x = pawn.x;
+      this.y = pawn.y;
+      this.game.call(this, 'onPossess', pawn);
+    }
+    unpossess() {
+      const pawn = this.pawn;
+      if (!pawn) return;
+      this.stopMovement();
+      this.clearFocus();
+      this.pawn = null;
+      if (pawn.controller === this) pawn.controller = null;
+      this.game.call(this, 'onUnpossess', pawn);
+    }
+    useBlackboard(id) {
+      if (!this.game.project.blackboards?.[id]) {
+        this.game.reportError(new Error('Wybrany Blackboard nie istnieje (usunięty?)'), this, 'Use Blackboard');
+        return false;
+      }
+      if (this.blackboard?.assetId !== id) this.blackboard = new Blackboard(this.game, id);
+      return true;
+    }
+    runBehaviorTree(key) {
+      const tree = this.game.project.behaviorTrees?.[key];
+      if (!tree) {
+        this.game.reportError(new Error('Behavior Tree nie istnieje (usunięty?)'), this, 'Run Behavior Tree');
+        return false;
+      }
+      if (tree.blackboard) this.useBlackboard(tree.blackboard);
+      else if (!this.blackboard) this.blackboard = new Blackboard(this.game, null);
+      this.brain?.stop();
+      this.brain = new BrainComponent(this, key);
+      return true;
+    }
+    stopLogic() {
+      this.brain?.stop();
+      this.stopMovement();
+    }
+    restartLogic() { this.brain?.restart(); }
+    // Nowy ruch przerywa poprzedni. opts: path (false — prosto do celu), overlap (Stop on Overlap), done(status).
+    moveTo(actor, loc, radius, opts = {}) {
+      if (this.moveReq) this.endMove(this.moveReq, 'aborted');
+      const req = {
+        actor: actor && !actor.dead ? actor : null, loc: !actor && loc ? vec(loc.x, loc.y) : null, radius: Math.max(0, Number(radius) || 0),
+        usePath: opts.path !== false, overlap: opts.overlap !== false, done: opts.done ?? null, status: 'moving',
+        path: null, best: Infinity, bestAt: this.game.time
+      };
+      this.moveReq = req;
+      if (!this.getControlledPawn() || (!req.actor && !req.loc)) this.endMove(req, 'failed');
+      else this.game.aiMoveStep(this, 0, true);
+      return req;
+    }
+    endMove(req, status) {
+      if (req.status !== 'moving') return;
+      req.status = status;
+      if (this.moveReq === req) this.moveReq = null;
+      const done = req.done;
+      req.done = null;
+      if (!done) return;
+      try {
+        done(status);
+      } catch (err) {
+        this.game.reportError(err, this, 'AI MoveTo');
+      }
+    }
+    stopMovement() {
+      if (this.moveReq) this.endMove(this.moveReq, 'aborted');
+    }
+    isMoving() { return this.moveReq?.status === 'moving'; }
+    setFocus(actor) { this.focus = actor ? { actor, loc: null } : null; }
+    setFocalPoint(v) { this.focus = v ? { actor: null, loc: vec(v.x, v.y) } : null; }
+    clearFocus() { this.focus = null; }
+    getFocusActor() { return this.focus?.actor && !this.focus.actor.dead ? this.focus.actor : null; }
+    // Obraca pionka w stronę punktu (540° na sekundę). Zwraca kąt, który jeszcze został.
+    turnToward(p, dt) {
+      const pawn = this.getControlledPawn();
+      if (!pawn || !p) return 180;
+      const want = (Math.atan2(p.y - pawn.y, p.x - pawn.x) * 180) / Math.PI;
+      const diff = ((((want - pawn.rotation) % 360) + 540) % 360) - 180;
+      const step = 540 * dt;
+      if (Math.abs(diff) <= step) {
+        pawn.rotation = want;
+        return 0;
+      }
+      pawn.rotation += Math.sign(diff) * step;
+      return Math.abs(diff) - step;
+    }
+    tickAI(dt) {
+      const pawn = this.getControlledPawn();
+      if (this.pawn && !pawn) this.unpossess();
+      if (pawn) {
+        this.x = pawn.x;
+        this.y = pawn.y;
+      }
+      this.brain?.tick(dt);
+      if (this.dead) return;
+      this.game.aiMoveStep(this, dt);
+      const f = this.focus;
+      const p = f && (f.actor ? (f.actor.dead ? null : f.actor.location) : f.loc);
+      if (p) this.turnToward(p, dt);
+    }
+  }
+
+  // Klasa bazowa zadań i serwisów z Blueprintów (BTTask_BlueprintBase, BTService_BlueprintBase). Nie stoi na poziomie:
+  // nie rysuje się i nie ma kolizji, ale ma zmienne, zdarzenia, Delay i timery (liczone, gdy węzeł działa).
+  class BTNodeBlueprint extends Actor {
+    constructor(game, data) {
+      super(game, { ...data, shape: 'none', collision: 'none', gravity: false, components: [] });
+      this.isBTNode = true;
+      this.ownerController = data.ownerController ?? null;
+      this._result = null;
+    }
+    getControlledPawn() { return this.ownerController?.getControlledPawn() ?? null; }
+  }
+  class BTTaskBlueprint extends BTNodeBlueprint {
+    finishExecute(success) {
+      if (this._result !== 'aborted') this._result = success ? 'succeeded' : 'failed';
+    }
+    finishAbort() { this._result = 'aborted'; }
+  }
+  class BTServiceBlueprint extends BTNodeBlueprint {}
 
   const widgetKids = (el) => (el.child && el.child.visible && !el.child.dead ? el.child.elements : null);
   function drawWidget(ctx, elements, kids = widgetKids, depth = 0) {
@@ -1642,7 +2309,7 @@ function geCreateRuntime() {
       // Poziom, który trwa (project.levels), i poziom czekający na „Open Level”.
       this.levelId = project.levelId ?? project.levels?.[0]?.id ?? null;
       this.nextLevel = null;
-      const classes = program({ Actor, Widget, AnimInstance, G: this, vec, Vec }) || [];
+      const classes = program({ Actor, Widget, AnimInstance, AIController, BTTaskBlueprint, BTServiceBlueprint, G: this, vec, Vec }) || [];
       this.classes = new Map(classes.map((cls) => [cls.bpId, cls]));
       this.loop = this.loop.bind(this);
     }
@@ -1712,6 +2379,8 @@ function geCreateRuntime() {
       // Jak w Unreal Engine: najpierw Construction Script wszystkich aktorów, potem ich BeginPlay,
       // a na końcu BeginPlay Level Blueprintu.
       this.actors.slice(1).forEach((actor) => this.constructActor(actor));
+      // Auto Possess AI (Placed in World): AI Controllery pionków z poziomu — przed BeginPlay, jak w Unreal Engine.
+      this.autoPossessAI(this.actors.slice(1), 'world');
       [...this.actors.slice(1), this.level].forEach((actor) => this.call(actor, 'beginPlay'));
     }
 
@@ -1839,7 +2508,10 @@ function geCreateRuntime() {
       const n = ++this.spawnCounter;
       const actor = this.create(Cls.bpId, { id: 'spawn' + n, name: `${Cls.name}_${n}`, x: location?.x || 0, y: location?.y || 0 });
       this.constructActor(actor);
-      if (!this.previewing) this.call(actor, 'beginPlay');
+      if (!this.previewing) {
+        this.autoPossessAI([actor], 'spawned');
+        this.call(actor, 'beginPlay');
+      }
       return actor;
     }
     // Aktor z klasy TypeScript (new w jej konstruktorze): trafia na poziom i dostaje BeginPlay, potem Tick.
@@ -1873,6 +2545,288 @@ function geCreateRuntime() {
     allOf(Cls) { return Cls ? this.actors.filter((a) => !a.dead && a instanceof Cls) : []; }
     isA(actor, Cls) { return !!actor && !!Cls && actor instanceof Cls; }
     isValid(actor) { return !!actor && !actor.dead; }
+
+    // ---------- AI (AI Controller, Blackboard, Behavior Tree) ----------
+
+    // AI Controller dla celu węzła: sam kontroler, kontroler pionka albo właściciel zadania / serwisu z Blueprintu.
+    aiOf(x) {
+      if (!x || x.dead) return null;
+      if (x.isAIController) return x;
+      if (x.isBTNode) return x.ownerController && !x.ownerController.dead ? x.ownerController : null;
+      return x.controller?.isAIController && !x.controller.dead ? x.controller : null;
+    }
+    aiPawn(x) { return this.aiOf(x)?.getControlledPawn() ?? null; }
+    // Auto Possess AI: how — 'world' (aktorzy z poziomu) albo 'spawned' (Spawn Actor). Gracz (Default Pawn) zostaje graczem.
+    autoPossessAI(actors, how) {
+      actors.forEach((pawn) => {
+        if (!pawn.aiControllerClass || pawn.controller || pawn.dead || pawn === this.playerPawn || pawn.isAIController || pawn.isWidget || pawn.isBTNode) return;
+        const mode = pawn.autoPossessAI ?? 'both';
+        if (mode === 'disabled' || (mode !== 'both' && mode !== how)) return;
+        this.spawnAIController(pawn, pawn.aiControllerClass, how === 'spawned');
+      });
+    }
+    // Nowy AI Controller (klasa z Blueprintu albo zwykły AIController) i Possess pionka. begin — od razu BeginPlay.
+    spawnAIController(pawn, bpId, begin) {
+      if (this.previewing || !pawn || pawn.dead) return null;
+      const Cls = bpId ? this.classes.get(bpId) : null;
+      const custom = !!Cls && Cls.prototype instanceof AIController;
+      const bp = custom ? (this.project.blueprints || []).find((b) => b.id === bpId) : null;
+      const data = { id: `${pawn.id}.ai`, name: `${bp?.name ?? 'AIController'}_${pawn.name}`, vars: {} };
+      let ctrl;
+      if (custom) ctrl = this.create(bpId, data);
+      else {
+        ctrl = new AIController(this, { ...data, className: 'AIController' });
+        this.actors.push(ctrl);
+      }
+      ctrl.possess(pawn);
+      if (begin) this.call(ctrl, 'beginPlay');
+      return ctrl;
+    }
+    // Kontroler celu; pionek bez kontrolera dostaje zwykły AIController (jak domyślny AI Controller Class w UE).
+    aiEnsure(x) {
+      const c = this.aiOf(x);
+      if (c || !x || x.dead || x.isBTNode || x.isAIController || x.isWidget || x.isAnim || x === this.level) return c;
+      return this.spawnAIController(x, null, true);
+    }
+    aiRunBehaviorTree(target, key) {
+      const c = this.aiEnsure(target);
+      if (!c) {
+        this.reportError(new Error('Run Behavior Tree: Target musi być AI Controllerem albo pionkiem.'), target, 'Run Behavior Tree');
+        return false;
+      }
+      return c.runBehaviorTree(key);
+    }
+    aiUseBlackboard(target, key) {
+      const c = this.aiEnsure(target);
+      return c ? c.useBlackboard(key) : false;
+    }
+    // AI MoveTo: pionek (albo jego kontroler) idzie do aktora (śledzi go) albo do punktu.
+    aiMoveTo(target, dest, goalActor, radius, overlap, onSuccess, onFail, path = true) {
+      const pawn = target?.isAIController || target?.isBTNode ? this.aiPawn(target) : target;
+      const c = pawn && !pawn.dead ? this.aiEnsure(pawn) : null;
+      if (!c) {
+        this.reportError(new Error('AI MoveTo: podłącz do pinu Pawn aktora, który ma iść.'), target, 'AI MoveTo');
+        onFail?.();
+        return;
+      }
+      const actor = goalActor && !goalActor.dead ? goalActor : null;
+      c.moveTo(actor, actor ? null : dest ?? vec(), radius, { path, overlap, done: (status) => (status === 'success' ? onSuccess : onFail)?.() });
+    }
+    aiStopMovement(target) { this.aiOf(target)?.stopMovement(); }
+    aiPossess(target, pawn) {
+      if (!target?.isAIController) {
+        this.reportError(new Error('Possess: Target musi być AI Controllerem.'), target, 'Possess');
+        return;
+      }
+      target.possess(pawn);
+    }
+    // Spawn AI From Class: pionek, jego AI Controller (z Ustawień klasy albo zwykły) i od razu Behavior Tree.
+    spawnAI(Cls, treeKey, location) {
+      const pawn = this.spawn(Cls, location);
+      if (!pawn || this.previewing) return pawn;
+      const c = this.aiEnsure(pawn);
+      if (c && treeKey) c.runBehaviorTree(treeKey);
+      return pawn;
+    }
+
+    // Węzły Blackboardu: Target to AI Controller, jego pionek albo zadanie / serwis z Blueprintu.
+    bbOf(target, method) {
+      const bb = this.aiOf(target)?.blackboard ?? null;
+      if (!bb) this.reportError(new Error('Brak Blackboardu — AI Controller najpierw musi wykonać Run Behavior Tree albo Use Blackboard.'), target, method);
+      return bb;
+    }
+    bbHas(bb, key, target, method) {
+      if (bb.has(key)) return true;
+      this.reportError(new Error(`Blackboard ${bb.name} nie ma klucza „${key}”.`), target, method);
+      return false;
+    }
+    bbSet(target, key, value) {
+      const bb = this.bbOf(target, 'Set Blackboard Value');
+      if (bb && this.bbHas(bb, key, target, 'Set Blackboard Value')) bb.set(key, value);
+    }
+    bbGet(target, key, type) {
+      const bb = this.bbOf(target, 'Get Blackboard Value');
+      const v = bb && this.bbHas(bb, key, target, 'Get Blackboard Value') ? bb.get(key) : null;
+      if (type === 'vector') return v instanceof Actor ? v.location : v instanceof Vec ? v : vec();
+      if (type === 'object') return v instanceof Actor ? v : null;
+      return bbCoerce(type, v ?? BB_EMPTY[type]);
+    }
+    bbClear(target, key) {
+      const bb = this.bbOf(target, 'Clear Blackboard Value');
+      if (bb && this.bbHas(bb, key, target, 'Clear Blackboard Value')) bb.clear(key);
+    }
+    bbIsSet(target, key) {
+      const bb = this.aiOf(target)?.blackboard;
+      return !!bb && bb.has(key) && bb.isSet(key);
+    }
+
+    // Ruch AI w jednej klatce: sprawdza, czy pionek doszedł, a jeśli nie — Add Movement Input w stronę celu.
+    // Z grawitacją (platformówka) idzie tylko w poziomie i podskakuje, gdy coś go zatrzyma. Bez grawitacji
+    // omija przeszkody ścieżką z A*. check — tylko sprawdzenie (zaraz po Move To). Brak postępu przez 3 s — porażka.
+    aiMoveStep(ctrl, dt, check = false) {
+      const req = ctrl.moveReq;
+      if (!req || req.status !== 'moving') return;
+      const pawn = ctrl.getControlledPawn();
+      if (!pawn || req.actor?.dead) {
+        ctrl.endMove(req, 'failed');
+        return;
+      }
+      const goal = req.actor ? req.actor.location : req.loc;
+      const pb = box(pawn);
+      let dist;
+      if (req.actor && req.overlap) {
+        const gb = colliderCache(req.actor).bounds ?? box(req.actor);
+        const gx = Math.max(0, pb.l - gb.r, gb.l - pb.r);
+        dist = pawn.gravity ? gx : Math.hypot(gx, Math.max(0, pb.t - gb.b, gb.t - pb.b));
+      } else dist = pawn.gravity ? Math.abs(goal.x - pawn.x) : Math.hypot(goal.x - pawn.x, goal.y - pawn.y);
+      if (dist <= Math.max(req.radius, req.actor && req.overlap ? 1 : 4)) {
+        ctrl.endMove(req, 'success');
+        return;
+      }
+      if (check) return;
+      if (!(pawn.moveSpeed > 0)) {
+        this.reportError(new Error(`${pawn.name} ma Prędkość ruchu 0 — AI nie ruszy go z miejsca (Ustawienia klasy › Ruch).`), ctrl, 'Move To');
+        ctrl.endMove(req, 'failed');
+        return;
+      }
+      if (dist < req.best - 2) {
+        req.best = dist;
+        req.bestAt = this.time;
+      } else if (this.time - req.bestAt > 3) {
+        ctrl.endMove(req, 'failed');
+        return;
+      }
+      if (pawn.gravity) {
+        const dx = goal.x - pawn.x;
+        pawn.addMovementInput(vec(Math.sign(dx), 0));
+        if (pawn.onGround && Math.abs(dx) > 8 && req.lastX !== undefined && Math.abs(pawn.x - req.lastX) < 0.5) pawn.jump();
+        req.lastX = pawn.x;
+        return;
+      }
+      const target = req.usePath ? this.aiWaypoint(pawn, req, goal) : goal;
+      const d = vec(target.x - pawn.x, target.y - pawn.y);
+      const len = d.length();
+      if (len < 1e-6) return;
+      // Ostatni odcinek: wolniej, żeby nie przeskoczyć celu w jednej klatce.
+      const scale = target === goal ? Math.min(1, len / Math.max(1e-6, pawn.moveSpeed * dt)) : 1;
+      pawn.addMovementInput(d.normalize(), scale);
+    }
+
+    // Następny punkt ścieżki. Ścieżka liczy się od nowa co sekundę i gdy cel (aktor) odejdzie o 1,5 kratki.
+    aiWaypoint(pawn, req, goal) {
+      if (!req.path || this.time >= req.repathAt || Math.hypot(goal.x - req.pathGoal.x, goal.y - req.pathGoal.y) > req.cell * 1.5) {
+        const found = this.aiFindPath(pawn, goal, req.actor);
+        req.path = found.points;
+        req.cell = found.cell;
+        req.pathGoal = goal;
+        req.repathAt = this.time + 1;
+      }
+      while (req.path.length && Math.hypot(req.path[0].x - pawn.x, req.path[0].y - pawn.y) < req.cell * 0.5) req.path.shift();
+      return req.path.length > 1 ? req.path[0] : goal;
+    }
+
+    // A* na siatce kratek (pół rozmiaru pionka) z przeszkodami „Blokuje”. Inni pionkowie AI, gracz i cel nie są
+    // przeszkodami (ruszają się). Bez ścieżki (np. cel za ścianą bez przejścia) — prosto do celu.
+    aiFindPath(pawn, goal, goalActor) {
+      const pb = box(pawn);
+      const hw = Math.max(1, (pb.r - pb.l) / 2 - 1);
+      const hh = Math.max(1, (pb.b - pb.t) / 2 - 1);
+      const cell = Math.max(12, Math.min(48, Math.round(Math.max(hw, hh))));
+      const direct = { points: [goal], cell };
+      const pad = 12 * cell;
+      const area = { l: Math.min(pawn.x, goal.x) - pad, r: Math.max(pawn.x, goal.x) + pad, t: Math.min(pawn.y, goal.y) - pad, b: Math.max(pawn.y, goal.y) + pad };
+      const solids = [];
+      this.actors.forEach((b) => {
+        if (b === pawn || b === goalActor || b.dead || b === this.level || b.isWidget || b.controller || b === this.playerPawn || b.isAIController) return;
+        colliderCache(b).block.forEach((B) => {
+          if (intersects(B, area)) solids.push(B);
+        });
+      });
+      if (!solids.length) return direct;
+      const freeAt = (x, y) => {
+        const R = { l: x - hw, r: x + hw, t: y - hh, b: y + hh };
+        return !solids.some((B) => intersects(R, B));
+      };
+      const clear = (a, b) => {
+        const n = Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / (cell / 2));
+        for (let i = 1; i <= n; i++) {
+          if (!freeAt(a.x + ((b.x - a.x) * i) / n, a.y + ((b.y - a.y) * i) / n)) return false;
+        }
+        return true;
+      };
+      const start = { x: pawn.x, y: pawn.y };
+      if (clear(start, goal)) return direct;
+      const gx = Math.round((goal.x - start.x) / cell);
+      const gy = Math.round((goal.y - start.y) / cell);
+      const x0 = Math.min(0, gx) - 12;
+      const x1 = Math.max(0, gx) + 12;
+      const y0 = Math.min(0, gy) - 12;
+      const y1 = Math.max(0, gy) + 12;
+      if ((x1 - x0 + 1) * (y1 - y0 + 1) > 40000) return direct;
+      const key = (x, y) => (y - y0) * (x1 - x0 + 1) + (x - x0);
+      const cache = new Map();
+      const free = (x, y) => {
+        if (x < x0 || x > x1 || y < y0 || y > y1) return false;
+        if ((x === 0 && y === 0) || (x === gx && y === gy)) return true;
+        const k = key(x, y);
+        if (!cache.has(k)) cache.set(k, freeAt(start.x + x * cell, start.y + y * cell));
+        return cache.get(k);
+      };
+      const h = (x, y) => {
+        const dx = Math.abs(x - gx);
+        const dy = Math.abs(y - gy);
+        return Math.max(dx, dy) + 0.414 * Math.min(dx, dy);
+      };
+      const open = [[h(0, 0), 0, 0, 0]];
+      const cost = new Map([[key(0, 0), 0]]);
+      const from = new Map();
+      const closed = new Set();
+      let found = false;
+      for (let steps = 0; open.length && steps < 6000; steps++) {
+        let bi = 0;
+        for (let i = 1; i < open.length; i++) if (open[i][0] < open[bi][0]) bi = i;
+        const [, g, x, y] = open[bi];
+        open[bi] = open[open.length - 1];
+        open.pop();
+        const k = key(x, y);
+        if (closed.has(k)) continue;
+        closed.add(k);
+        if (x === gx && y === gy) {
+          found = true;
+          break;
+        }
+        for (let dx = -1; dx <= 1; dx++) {
+          for (let dy = -1; dy <= 1; dy++) {
+            if ((!dx && !dy) || !free(x + dx, y + dy)) continue;
+            // Po skosie tylko, gdy oba boki są wolne (pionek nie ścina rogów ścian).
+            if (dx && dy && (!free(x + dx, y) || !free(x, y + dy))) continue;
+            const nk = key(x + dx, y + dy);
+            const ng = g + (dx && dy ? 1.414 : 1);
+            if (closed.has(nk) || ng >= (cost.get(nk) ?? Infinity)) continue;
+            cost.set(nk, ng);
+            from.set(nk, k);
+            open.push([ng + h(x + dx, y + dy), ng, x + dx, y + dy]);
+          }
+        }
+      }
+      if (!found) return direct;
+      const cells = [];
+      const W = x1 - x0 + 1;
+      for (let k = key(gx, gy); k !== key(0, 0); k = from.get(k)) cells.push({ x: start.x + ((k % W) + x0) * cell, y: start.y + (Math.floor(k / W) + y0) * cell });
+      cells.reverse();
+      cells[cells.length - 1] = goal;
+      // Wygładzanie: z każdego punktu do najdalszego, który widać w linii prostej.
+      const points = [];
+      let cur = start;
+      for (let i = 0; i < cells.length;) {
+        let j = cells.length - 1;
+        while (j > i && !clear(cur, cells[j])) j--;
+        points.push(cells[j]);
+        cur = cells[j];
+        i = j + 1;
+      }
+      return { points, cell };
+    }
     isKeyDown(key) { return this.keys.has(key); }
     // Enhanced Input: konteksty mapowań i wartość akcji (nazwy zasobów IMC_ / IA_).
     addMappingContext(name, priority) { this.input?.addContext(String(name), priority); }
@@ -2060,8 +3014,17 @@ function geCreateRuntime() {
       add('Zmienne lokalne', locals.map(([name, v]) => [name, v === undefined ? '— (jeszcze nie ustawiona)' : debugValue(v)]));
       const varNames = actor.constructor.debugVars ?? {};
       add('Zmienne', Object.keys(actor.vars ?? {}).map((k) => [varNames[k] ?? k, debugValue(actor.vars[k])]));
+      const ai = this.aiOf(actor);
+      if (ai) {
+        const bb = ai.blackboard;
+        add('AI (Behavior Tree i Blackboard)', [
+          ['Behavior Tree', ai.brain?.tree?.name ?? '— (nie działa)'], ['Aktywne węzły', ai.brain?.activeNames().join(' › ') || '—'],
+          ['Pionek', ai.getControlledPawn()?.name ?? '—'],
+          ...(bb ? [...bb.types.keys()].map((k) => [`${bb.name} › ${k}`, debugValue(bb.get(k))]) : [])
+        ]);
+      }
       if (actor.isAnim) add('Anim Instance', [['Stan', actor.state?.name ?? '—'], ['Właściciel', actor.owner?.name ?? '—']]);
-      else if (actor !== this.level && !actor.isWidget) {
+      else if (actor !== this.level && !actor.isWidget && !actor.isBTNode && !actor.isAIController) {
         add('Aktor', [['Położenie', `X=${round2(actor.x)} Y=${round2(actor.y)}`], ['Obrót', String(round2(actor.rotation || 0))], ['Prędkość', `X=${round2(actor.vx || 0)} Y=${round2(actor.vy || 0)}`]]);
       }
       if (this.gameInstance && this.gameInstance !== actor) {
@@ -2110,6 +3073,10 @@ function geCreateRuntime() {
         [...this.actors].forEach((a) => this.runTimers(a, dt));
         this.actors.forEach((a) => { a.animTime += dt; });
         [...this.actors].forEach((a) => this.call(a, 'tick', dt));
+        // AI Controllery: Behavior Tree i ruch (Add Movement Input) przed fizyką tej klatki.
+        [...this.actors].forEach((a) => {
+          if (a.isAIController && !a.dead) a.tickAI(dt);
+        });
         const contacts = new Map();
         this.contactsNow = contacts;
         this.inPhysics = true;
@@ -2385,6 +3352,16 @@ function geCreateRuntime() {
       if (a.dead) return;
       a.dead = true;
       this.call(a, 'onDestroyed');
+      // Zniszczony pionek: AI Controller go puszcza (On Unpossess) i znika razem z nim, jak w Unreal Engine.
+      const ctrl = a.controller;
+      if (ctrl?.isAIController) {
+        ctrl.unpossess();
+        this.destroyActor(ctrl);
+      }
+      if (a.isAIController) {
+        a.brain?.stop();
+        a.unpossess();
+      }
     }
 
     actorAt(point) {
@@ -2714,7 +3691,7 @@ function geCreateRuntime() {
       uidCounter: 0, spawnCounter: 0, keys: new Set(), pressed: [], released: [], clicks: [],
       mouse: vec(), mouseScreen: vec(), prints: [], errors: new Set(), time: 0, widgets: []
     });
-    const classes = program({ Actor, Widget, AnimInstance, G: game, vec, Vec }) || [];
+    const classes = program({ Actor, Widget, AnimInstance, AIController, BTTaskBlueprint, BTServiceBlueprint, G: game, vec, Vec }) || [];
     game.classes = new Map(classes.map((cls) => [cls.bpId, cls]));
     return (instances) => {
       Object.assign(game, { actors: [], vars: {}, hud: new Map(), message: '', camera: { x: 0, y: 0, target: null, snap: false } });
@@ -2725,5 +3702,5 @@ function geCreateRuntime() {
     };
   }
 
-  return { Game, Actor, Widget, AnimInstance, animSlot, Vec, vec, evalCurve, evalColor, keyTangent, timelineLastKey, drawShape, drawActor, drawWidget, createPreview, whenImageReady, playSoundData, stopSounds, keyName, ident };
+  return { Game, Actor, Widget, AnimInstance, AIController, BTTaskBlueprint, BTServiceBlueprint, Blackboard, animSlot, Vec, vec, evalCurve, evalColor, keyTangent, timelineLastKey, drawShape, drawActor, drawWidget, createPreview, whenImageReady, playSoundData, stopSounds, keyName, ident };
 }

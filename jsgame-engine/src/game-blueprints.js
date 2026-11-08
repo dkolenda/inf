@@ -242,8 +242,16 @@ const geNodeAllowed = (def, bp) => {
   const kind = geKind(bp);
   return !(def.actorOnly && kind !== 'actor') && !(def.widgetOnly && kind !== 'widget') && !(def.classOnly && kind === 'level')
     && !(def.noWidget && kind === 'widget') && !(def.childOnly && !bp?.parent)
-    && !(def.animOnly && kind !== 'anim_bp') && !(def.noAnim && kind === 'anim_bp');
+    && !(def.animOnly && kind !== 'anim_bp') && !(def.noAnim && kind === 'anim_bp')
+    // kinds — tylko w tych rodzajach Blueprintów, notKinds — wszędzie oprócz nich (np. zdarzenia AI, game-ai.js).
+    && !(def.kinds && !def.kinds.includes(kind)) && !(def.notKinds && def.notKinds.includes(kind));
 };
+// Rodzaje Blueprintów z grafem, które kompilują się do klas, ich klasy bazowe w silniku i nazwy w komentarzu kodu.
+// Moduły (game-paperzd.js, game-ai.js) dopisują tu swoje rodzaje.
+const GE_CODE_KINDS = ['actor', 'widget', 'anim_bp'];
+const GE_KIND_BASE = { widget: 'Widget', anim_bp: 'AnimInstance' };
+const GE_KIND_CODE_LABEL = { widget: 'Widget Blueprint', anim_bp: 'Animation Blueprint' };
+const geIsCodeKind = (bp) => GE_CODE_KINDS.includes(geKind(bp));
 
 // ---------- Timeline (jak w Unreal Engine) ----------
 // Timeline to węzeł Event Graph z danymi w node.props.tl: { length, useLast, autoPlay, loop, nextTrack, tracks }.
@@ -1445,7 +1453,7 @@ function geCodeBlueprints(project) {
     if (parent && !geAncestors(project, parent).includes(bp)) visit(parent);
     list.push(bp);
   };
-  project.blueprints.filter((bp) => ['actor', 'widget', 'anim_bp'].includes(geKind(bp))).forEach(visit);
+  project.blueprints.filter(geIsCodeKind).forEach(visit);
   return [project.level, ...list];
 }
 
@@ -1681,8 +1689,8 @@ function geCompileBlueprint(project, bp, names, { ts = true, bpId = bp.id, debug
   const tsParent = !parent && geKind(bp) === 'actor' ? geAsset(project, bp.parent, 'tsclass') : null;
   const tsProblem = tsParent && geTsParentProblem(project, tsParent);
   if (tsProblem) error(null, `Klasa nadrzędna ${tsParent.name}: ${tsProblem}`);
-  const base = parent ? names.classes.get(parent.id) : tsParent && !tsProblem ? tsParent.ts.api.className : { widget: 'Widget', anim_bp: 'AnimInstance' }[geKind(bp)] ?? 'Actor';
-  const label = { widget: 'Widget Blueprint', anim_bp: 'Animation Blueprint' }[geKind(bp)] ?? 'Blueprint';
+  const base = parent ? names.classes.get(parent.id) : tsParent && !tsProblem ? tsParent.ts.api.className : GE_KIND_BASE[geKind(bp)] ?? 'Actor';
+  const label = GE_KIND_CODE_LABEL[geKind(bp)] ?? 'Blueprint';
   const lines = [`// ${label}: ${bp.name.replace(/\n/g, ' ')}`, `class ${cls} extends ${base} {`];
   lines.push(`  static bpId = ${JSON.stringify(bpId)};`);
   const interfaces = (bp.id === 'level' ? [] : geClassInterfaces(project, bp)).filter((id) => project.blueprints.some((b) => b.id === id && geKind(b) === 'interface'));
@@ -1731,8 +1739,9 @@ function geCompileProject(project, { ts = false, debug = false } = {}) {
   const parts = [
     `// Kod ${ts ? 'TypeScript' : 'gry'} wygenerowany z Blueprintów przez JSGame Engine.`,
     '// Actor — klasa bazowa aktorów, Widget — interfejsu na ekranie, AnimInstance — Animation Blueprintów,',
+    '// AIController, BTTaskBlueprint, BTServiceBlueprint — AI (AI Controller, zadania i serwisy Behavior Tree),',
     '// G — gra (punkty, dźwięki, klawisze…), vec(x, y) — wektor.',
-    'const { Actor, Widget, AnimInstance, G, vec } = runtime;'
+    'const { Actor, Widget, AnimInstance, AIController, BTTaskBlueprint, BTServiceBlueprint, G, vec } = runtime;'
   ];
   const previous = geActiveProject;
   geActiveProject = project;
@@ -2060,7 +2069,7 @@ function geAddBlueprint(project, name, defaults = {}, kind = 'actor') {
     nextNode: 1,
     nextVar: 1
   };
-  if (kind === 'actor' || kind === 'widget' || kind === 'anim_bp') {
+  if (GE_CODE_KINDS.includes(kind)) {
     bp.interfaces = [];
     bp.funcs = [];
   }
@@ -2075,6 +2084,7 @@ function geAddBlueprint(project, name, defaults = {}, kind = 'actor') {
   if (kind === 'input_context') bp.mappingContext = { mappings: [] };
   geDataAssetDefaults(bp);
   geZdAssetDefaults(bp);
+  geAiAssetDefaults(bp);
   if (kind === 'actor') geAddConstruction(bp);
   project.blueprints.push(bp);
   return bp;
@@ -2172,7 +2182,9 @@ function geGameData(project) {
     textures,
     sounds,
     input: geInputData(project),
-    animSequences: geZdSequenceData(project)
+    animSequences: geZdSequenceData(project),
+    // Blackboardy i Behavior Tree (game-ai.js).
+    ...geAiGameData(project)
   };
 }
 

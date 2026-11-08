@@ -198,7 +198,7 @@ function geNormalizeProject(p) {
     bp.nextNode = Math.max(Number(bp.nextNode) || 1, maxNode + 1);
     bp.nextVar = Math.max(Number(bp.nextVar) || 1, maxVar + 1);
     if (bp.id !== 'level') bp.defaults = { ...GE_BP_DEFAULTS, ...bp.defaults };
-    if (bp.id === 'level' || ['actor', 'widget', 'anim_bp'].includes(geKind(bp))) geNormalizeFunctions(bp);
+    if (bp.id === 'level' || geIsCodeKind(bp)) geNormalizeFunctions(bp);
   });
   // Zmienne instancji: klucz „idKlasy:idZmiennej” (starsze projekty miały samo id zmiennej).
   geAllActors(p).forEach((a) => {
@@ -228,6 +228,7 @@ function geNormalizeProject(p) {
     if (bp.kind === 'sound') bp.sound = { ...GE_SOUND_DEFAULTS, ...bp.sound };
     geDataAssetDefaults(bp);
     geZdAssetDefaults(bp);
+    geAiAssetDefaults(bp);
     const list = (x) => (Array.isArray(x) ? x.filter((t) => t && typeof t.type === 'string') : []);
     if (bp.kind === 'input_action') bp.inputAction = { ...GE_INPUT_ACTION_DEFAULTS, ...bp.inputAction, triggers: list(bp.inputAction?.triggers), modifiers: list(bp.inputAction?.modifiers) };
     if (bp.kind === 'input_context') {
@@ -1934,7 +1935,7 @@ function geDrawThumb(canvas, bp) {
     geDrawDataThumb(ctx, bp, W, H);
     return;
   }
-  if (geZdDrawThumb(ctx, bp, W, H)) return;
+  if (geZdDrawThumb(ctx, bp, W, H) || geAiDrawThumb(ctx, bp, W, H)) return;
   if (kind === 'texture' || kind === 'sprite' || kind === 'animation') {
     const data = kind === 'texture' ? geTextureFrame(bp) : geSpriteData(ge.project, bp.id);
     const frame = kind === 'texture' ? data : data?.frames[0];
@@ -2064,7 +2065,7 @@ function geBuildBpPage(page) {
   const modeLabel = (id) => GE_MODE_LABELS[id] ?? (geModeTl(bp, id) ? `⏱ ${geEsc(geModeTl(bp, id).props?.name)}` : `ƒ ${geEsc(geModeFn(bp, id)?.name)}`);
   const parent = actor ? geParentOf(ge.project, bp) : null;
   const tsParent = actor && !parent ? geAsset(ge.project, bp.parent, 'tsclass') : null;
-  const parentLabel = bp.id === 'level' ? 'Level Script Actor' : widget ? 'User Widget' : geIsAnimBp(bp) ? 'Paper ZD Anim Instance' : parent?.name ?? (tsParent ? `🔷 ${tsParent.ts.api?.className ?? tsParent.name}` : 'Actor');
+  const parentLabel = bp.id === 'level' ? 'Level Script Actor' : widget ? 'User Widget' : geIsAnimBp(bp) ? 'Paper ZD Anim Instance' : GE_AI_PARENT_LABEL[geKind(bp)] ?? parent?.name ?? (tsParent ? `🔷 ${tsParent.ts.api?.className ?? tsParent.name}` : 'Actor');
   page.className = 'ge-page ge-bpage' + (ge.codeOpen ? ' has-code' : '');
   page.innerHTML = `
     <div class="ge-toolbar">
@@ -3003,7 +3004,7 @@ function geMenuEntries(bp) {
   }));
   if (inFn) items.push({ cat: 'Funkcje', label: 'Add Return Node', ue: `Zakończ ${inFn.name} i oddaj wyniki`, node: { type: 'fn_return', props: { fn: inFn.id }, values: {} } });
   items.push(...geDataMenuEntries(bp, noEvents));
-  items.push(...geZdMenuEntries(bp, noEvents));
+  items.push(...geZdMenuEntries(bp, noEvents), ...geAiMenuEntries(bp, noEvents));
   items.push({ cat: 'Inne', label: 'Add Comment', ue: 'Dodaj komentarz (C)', comment: true });
   return items;
 }
@@ -4249,6 +4250,11 @@ function geRenderBpDetails() {
     body.innerHTML = geZdAbpDefaultsHtml(bp);
     return;
   }
+  const aiHtml = geAiBpDefaultsHtml(bp);
+  if (aiHtml) {
+    body.innerHTML = aiHtml;
+    return;
+  }
   body.innerHTML = geDefaultsHtml(bp);
   geDrawPreview();
 }
@@ -5151,7 +5157,7 @@ function geAssetUsers(id) {
     || (geKind(b) === 'actor' && b.defaults?.shape === 'sprite' && b.defaults.sprite === id)
     || (b.components ?? []).some((c) => c.type === 'sprite' && c.sprite === id)
     || (b.graph ? geGraphs(b) : []).some((g) => g.nodes.some((n) => (n.type === 'set_sprite' && n.props?.sprite === id) || (n.type === 'sound' && n.props?.sound === id)))
-    || geZdUses(b, id);
+    || geZdUses(b, id) || geAiUses(b, id);
   return geAllBlueprints(ge.project).filter((b) => b.id !== id && uses(b));
 }
 
@@ -5490,6 +5496,7 @@ function geDefaultsHtml(bp) {
     ${geCat('Kolizja', geRow('Kolizja', geSelect('defaults', 'collision', d.collision, GE_COLLISIONS)) + geRow('Szerokość', geNum('defaults', 'w', d.w)) + geRow('Wysokość', geNum('defaults', 'h', d.h)) + '<p class="ge-hint">Blokuje — nie da się przejść (podłoga, ściana). Nakłada się — da się przejść, ale włącza zdarzenie „Event ActorBeginOverlap” (moneta, meta, pułapka).</p>')}
     ${geCat('Ruch (Character Movement)', geRow('Grawitacja', geCheck('defaults', 'gravity', d.gravity), 'Aktor spada i może skakać (platformówka).') + geRow('Prędkość ruchu', geNum('defaults', 'moveSpeed', d.moveSpeed), 'Używana przez węzeł „Add Movement Input”. Piksele na sekundę.') + geRow('Siła skoku', geNum('defaults', 'jumpSpeed', d.jumpSpeed), 'Używana przez węzeł „Jump”.'))}
     ${geZdActorCat(bp)}
+    ${geAiActorCat(bp)}
     ${ge.project.settings.playerController === bp.id ? geMouseInterfaceCat(d) : ''}
     ${geInterfacesCat(bp)}`;
 }
@@ -6183,6 +6190,7 @@ async function geNewBlueprint(kind = 'actor', parentId = null) {
     }
     geDataCreated(bp);
     geZdCreated(bp);
+    geAiCreated(bp);
     ge.selTile = bp.id;
     ge.dirty.add(bp.id);
     geLog(`Utworzono ${bp.name} (${GE_KINDS[kind].label}${parent ? `, dziedziczy po ${parent.name}` : ''}). ${info.done}`);
@@ -6241,6 +6249,7 @@ async function geDeleteBlueprint(id) {
       }
       if (b.widget) b.widget.elements = b.widget.elements.filter((el) => !(el.type === 'widget' && el.widget === id));
       geZdForget(b, id);
+      geAiForget(b, id);
     });
     ge.tabs = ge.tabs.filter((t) => t !== id);
     if (!ge.tabs.includes(ge.tab)) ge.tab = 'level';
@@ -6615,9 +6624,11 @@ function geOpenMainMenu(kind, anchor) {
     help: [
       { label: '❓ Pomoc i skróty', key: 'F1', action: geShowHelp },
       '-',
+      { label: '🎓 Pierwsza gra (tutoriale)', action: () => geShowDocs('tut') },
       { label: '📘 Dokumentacja Blueprintów', action: () => geShowDocs('bp') },
       { label: '🔷 Dokumentacja TypeScript', action: () => geShowDocs('js') },
       { label: '🏃 Animacje postaci (poradnik)', action: () => geShowDocs('zd') },
+      { label: '🧭 Widok 2D i 3D (poradnik)', action: () => geShowDocs('view') },
       '-',
       { label: 'ℹ O edytorze', action: () => geDialog({ title: 'JSGame Engine', text: 'JSGame Engine — edytor gier 2D w stylu Unreal Engine. Blueprinty zamieniają się w TypeScript, a gotową grę eksportujesz jako stronę WWW (Platformy › Web).', buttons: [{ label: 'OK', value: true, primary: true }] }) }
     ],
@@ -7020,6 +7031,7 @@ function geHandleClick(event) {
     default:
       if (btn.dataset.ge.startsWith('tl-')) geTlClick(btn, bp);
       else if (btn.dataset.ge.startsWith('zd-')) geZdClick(btn.dataset.ge, id, bp, btn);
+      else if (btn.dataset.ge.startsWith('ai-')) geAiClick(btn.dataset.ge, id, bp, btn);
       else geDataClick(btn.dataset.ge, id, bp, btn);
   }
 }
@@ -7216,6 +7228,7 @@ function geHandleChange(event) {
   const value = geReadInput(el);
   const bp = geCurBp();
   if (scope.startsWith('zd-') && geZdChange(scope, key, value, el, bp)) return;
+  if (scope.startsWith('ai-') && geAiChange(scope, key, value, el, bp)) return;
   switch (scope) {
     case 'world':
       // Nowy odstęp autozapisu liczy się od teraz.
@@ -7490,6 +7503,8 @@ function geHandleKey(event) {
     }
     return;
   }
+  // W edytorze Behavior Tree skróty działają na zaznaczonym węźle, dekoratorze albo serwisie (game-ai.js).
+  if (geIsAssetTab() && geAiHandleKey(event, del, mod, k)) return;
   if (geIsAssetTab() || (!event.target.closest?.('.ge-graph, .ge-bpage') && event.target !== document.body)) return;
   // W Projektancie widgetu skróty działają na zaznaczonym elemencie, strzałki go przesuwają.
   if (geMode() === 'designer') {

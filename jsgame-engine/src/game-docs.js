@@ -4,6 +4,8 @@
 // samym stmt/gen/expr, którego używa kompilator — więc nowy węzeł od razu trafia do dokumentacji.
 // Karta „TypeScript” opisuje to, z czego korzysta wygenerowany kod: Actor, Widget, G i vec (game-runtime.js).
 // Karta „Animacje postaci” to poradnik Anim Source i Animation Blueprintu (game-paperzd-docs.js).
+// Karta „Pierwsza gra” to seria tutoriali dla początkujących (game-tutorial-docs.js).
+// Karta „Widok 2D i 3D” opisuje widoki gry, w tym widok 3D jak w Wolfenstein 3D (game-view-docs.js).
 
 // Przykładowa klasa, na której liczymy tytuły, piny i kod węzłów w dokumentacji.
 const GE_DOC_BP = {
@@ -397,9 +399,12 @@ function geShowDocs(tab = 'bp') {
     <div class="ge-docs-top">
       <h3>📖 Dokumentacja</h3>
       <div class="ge-docs-tabs" role="tablist">
+        <button type="button" role="tab" data-tab="tut">🎓 Pierwsza gra</button>
         <button type="button" role="tab" data-tab="bp">📘 Blueprinty</button>
         <button type="button" role="tab" data-tab="js">🔷 TypeScript</button>
         <button type="button" role="tab" data-tab="zd">🏃 Animacje postaci</button>
+        <button type="button" role="tab" data-tab="ai">🧠 AI</button>
+        <button type="button" role="tab" data-tab="view">🧭 Widok 2D i 3D</button>
       </div>
       <input type="search" class="ge-docs-search" placeholder="Szukaj (np. skok, timer, spawn)…" aria-label="Szukaj w dokumentacji" />
       <button type="button" class="ge-docs-close" aria-label="Zamknij">✕</button>
@@ -416,7 +421,7 @@ function geShowDocs(tab = 'bp') {
 
   const render = () => {
     wrap.querySelectorAll('[data-tab]').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.tab === tab)));
-    cache[tab] = cache[tab] ?? (tab === 'bp' ? geDocBlueprintEntries() : tab === 'zd' ? geDocZdEntries() : geDocJsEntries());
+    cache[tab] = cache[tab] ?? (tab === 'bp' ? geDocBlueprintEntries() : tab === 'zd' ? geDocZdEntries() : tab === 'ai' ? geDocAiEntries() : tab === 'tut' ? geDocTutEntries() : tab === 'view' ? geDocViewEntries() : geDocJsEntries());
     const q = search.value.trim().toLowerCase();
     const entries = cache[tab].filter((e) => !q || q.split(/\s+/).every((w) => e.search.includes(w)));
     const cats = tab === 'bp' ? GE_CATS.filter((cat) => entries.some((e) => e.cat === cat)) : [...new Set(entries.map((e) => e.cat))];

@@ -770,6 +770,7 @@ html, body { height: 100%; margin: 0; background: #0d0d0d; }
 
 /* ---------- Poradnik „Animacje postaci” w Dokumentacji — game-paperzd-docs.js ---------- */
 .ge-doc-zd { max-width: 900px; }
+.ge-doc-svg { display: block; width: 100%; max-width: 560px; height: auto; margin: 8px 0 12px; }
 .ge-doc-shot { margin: 10px 0 14px; }
 .ge-doc-shot img { display: block; max-width: 100%; border: 1px solid #0a0a0a; border-radius: 6px; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45); cursor: zoom-in; }
 .ge-doc-shot figcaption { margin-top: 5px; color: #9a9a9a; font-size: 12px; font-style: italic; }
@@ -786,9 +787,61 @@ html, body { height: 100%; margin: 0; background: #0d0d0d; }
 .ge-doc-table tr:nth-child(even) td { background: rgba(255, 255, 255, 0.02); }
 .ge-doc-tip, .ge-doc-warn { padding: 7px 10px; border-left: 3px solid #4aa3ff; border-radius: 4px; background: rgba(74, 163, 255, 0.08); }
 .ge-doc-warn { border-left-color: #e0a030; background: rgba(224, 160, 48, 0.08); }
+/* Seria tutoriali „Pierwsza gra” — game-tutorial-docs.js */
+.ge-tut-goal, .ge-tut-done { padding: 7px 10px; border-radius: 4px; }
+.ge-tut-goal { border: 1px solid #3a3a3a; background: #1f1f1f; }
+.ge-tut-done { border-left: 3px solid #4fbf6a; background: rgba(79, 191, 106, 0.08); }
 .ge-docs { position: relative; }
 .ge-doc-zoom { position: absolute; z-index: 5; inset: 0; display: grid; place-items: center; padding: 16px; overflow: auto; background: rgba(0, 0, 0, 0.88); cursor: zoom-out; }
 .ge-doc-zoom img { max-width: none; border-radius: 6px; box-shadow: 0 10px 40px rgba(0, 0, 0, 0.7); }
 @media (max-width: 760px) {
   .ge-doc-row { flex-direction: column; }
+}
+
+/* ---------- AI: Blackboard i Behavior Tree — game-ai.js ---------- */
+.ge-apage-behavior_tree .ge-asset-view-body { display: flex; flex-direction: column; overflow: hidden; }
+.ge-bt { position: relative; flex: 1; min-height: 0; overflow: hidden; background-color: #262626; background-image: linear-gradient(#191919 1px, transparent 1px), linear-gradient(90deg, #191919 1px, transparent 1px), linear-gradient(#2e2e2e 1px, transparent 1px), linear-gradient(90deg, #2e2e2e 1px, transparent 1px); user-select: none; touch-action: none; outline: none; }
+.ge-bt-world { position: absolute; left: 0; top: 0; width: 0; height: 0; transform-origin: 0 0; }
+.ge-bt-wires { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; }
+.ge-bt-wire { fill: none; stroke: #d8d8d8; stroke-width: 3; }
+.ge-bt-wire.is-temp { stroke: #f5a623; stroke-dasharray: 6 4; }
+.ge-bt-nodes { position: absolute; left: 0; top: 0; }
+.ge-bt-tip { position: absolute; top: 30px; left: 12px; color: #777; font-size: 11.5px; pointer-events: none; }
+.ge-bt-tip b { color: #aaa; }
+.ge-bt-tools { position: absolute; top: 8px; right: 12px; display: flex; gap: 6px; }
+.ge-bt-node { position: absolute; min-width: 180px; max-width: 280px; padding: 10px 6px; border: 1px solid #000; border-radius: 8px; background: #3a3a3a; box-shadow: 0 6px 16px rgba(0, 0, 0, 0.55); color: #fff; font-size: 12px; cursor: move; }
+.ge-bt-node.is-task { background: #5b2f8e; }
+.ge-bt-node.is-bp { background: #6c3cb8; }
+.ge-bt-node.is-sub { background: #2c6a37; }
+.ge-bt-node.is-root { min-width: 150px; background: #1f1f1f; }
+.ge-bt-node.is-orphan { opacity: 0.6; }
+.ge-bt-node.is-bad { box-shadow: 0 0 0 2px #e0443e, 0 6px 16px rgba(0, 0, 0, 0.55); }
+.ge-bt-node.is-selected { box-shadow: 0 0 0 2px #f5a623, 0 6px 16px rgba(0, 0, 0, 0.55); }
+.ge-bt-main { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 5px; background: rgba(0, 0, 0, 0.35); }
+.ge-bt-ic { flex: none; width: 24px; height: 24px; display: grid; place-items: center; border-radius: 50%; background: rgba(255, 255, 255, 0.12); font-weight: 900; }
+.ge-bt-txt { display: flex; flex-direction: column; min-width: 0; gap: 1px; }
+.ge-bt-txt b { font-size: 13px; }
+.ge-bt-txt small { color: #ffd98a; font-size: 11.5px; font-weight: 700; }
+.ge-bt-txt span, .ge-bt-dec span, .ge-bt-svc span { color: #c9c9c9; font-size: 11px; overflow: hidden; text-overflow: ellipsis; }
+.ge-bt-txt i, .ge-bt-dec i, .ge-bt-svc i { color: #ff9b6b; }
+.ge-bt-order { margin-left: auto; align-self: flex-start; min-width: 18px; padding: 0 4px; border-radius: 9px; background: #111; color: #9a9a9a; font-size: 10.5px; font-style: normal; font-weight: 700; text-align: center; }
+.ge-bt-dec, .ge-bt-svc { display: flex; flex-direction: column; gap: 1px; margin-bottom: 4px; padding: 4px 8px; border-radius: 5px; }
+.ge-bt-dec { background: #234d8f; }
+.ge-bt-svc { margin: 4px 0 0; background: #1b6f62; }
+.ge-bt-dec em { align-self: flex-start; margin-top: 2px; padding: 0 5px; border-radius: 3px; background: rgba(0, 0, 0, 0.35); color: #ffd84a; font-size: 10px; font-style: normal; font-weight: 700; }
+.ge-bt-inv { color: #ff8a8a; font-size: 10px; font-weight: 800; }
+.ge-bt-dec.is-selected, .ge-bt-svc.is-selected { box-shadow: inset 0 0 0 2px #f5a623; }
+.ge-bt-pin { position: absolute; left: 50%; width: 46px; height: 10px; margin-left: -23px; border: 1px solid #000; background: #6e6e6e; cursor: crosshair; }
+.ge-bt-pin:hover { background: #f5a623; }
+.ge-bt-pin.is-in { top: -1px; border-radius: 0 0 5px 5px; }
+.ge-bt-pin.is-out { bottom: -1px; border-radius: 5px 5px 0 0; }
+.ge-bt-problems { margin: 4px 0; padding: 0 0 0 4px; list-style: none; color: #ff9b94; font-size: 12px; line-height: 1.45; }
+.ge-bt-problems li.is-warn { color: #e0b060; }
+.ge-bb { padding: 0 0 12px; }
+.ge-bb-row { display: grid; grid-template-columns: 12px minmax(120px, 200px) 150px minmax(120px, 1fr) auto; align-items: center; gap: 8px; padding: 5px 10px; border-bottom: 1px solid #222; }
+.ge-bb-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--kc, #aaa); }
+.ge-bb-row input, .ge-bb-row select { min-width: 0; }
+@media (max-width: 760px) {
+  .ge-bb-row { grid-template-columns: 12px minmax(0, 1fr) minmax(0, 1fr) auto; }
+  .ge-bb-desc { grid-column: 2 / -1; }
 }

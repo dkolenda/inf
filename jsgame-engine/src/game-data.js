@@ -822,6 +822,26 @@ declare class AnimInstance extends Actor {
   owner: Actor | null;
   tryGetPawnOwner(): Actor | null;
 }
+/** AI Controller — steruje pionkiem (Possess) przez Blackboard i Behavior Tree. */
+declare class AIController extends Actor {
+  getControlledPawn(): Actor | null;
+  possess(pawn: Actor | null): void;
+  unpossess(): void;
+  runBehaviorTree(treeId: string): boolean;
+  useBlackboard(blackboardId: string): boolean;
+  stopLogic(reason?: string): void;
+  restartLogic(): void;
+  stopMovement(): void;
+  setFocus(actor: Actor | null): void;
+  clearFocus(): void;
+}
+/** Zadanie Behavior Tree z Blueprintu (BTTask_BlueprintBase). */
+declare class BTTaskBlueprint extends Actor {
+  finishExecute(success: boolean): void;
+  finishAbort(): void;
+}
+/** Serwis Behavior Tree z Blueprintu (BTService_BlueprintBase). */
+declare class BTServiceBlueprint extends Actor {}
 /** Gra: punkty, wiadomości, dźwięki, klawisze, tworzenie aktorów… (to samo, co w kodzie Blueprintów). */
 interface Game { [key: string]: any; }
 declare const G: Game;

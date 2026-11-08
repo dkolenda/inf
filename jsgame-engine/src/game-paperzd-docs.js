@@ -78,7 +78,113 @@ const GE_DOC_ZD = [
       <tr><td><b>4 kierunki</b> (gra z góry)</td><td>Nagraj chód <b>przodem</b>, <b>tyłem</b> i <b>bokiem</b> do kamery (bok wystarczy jeden — drugi to odbicie).</td><td>Każdy kierunek to osobny Flipbook.</td></tr>
     </table>
     ${geZdTip('Wszystkie nagrania jednej postaci rób z <b>tej samej odległości</b> i z tym samym kadrem. Wtedy Idle, Run i Jump mają tę samą wielkość i stopy w tym samym miejscu.')}
-    ${geZdWarn('Skacz w bezpiecznym miejscu (miękkie podłoże, nic wokół), a gdy nagrywasz inne osoby — zapytaj, czy się zgadzają.')}` },
+    ${geZdWarn('Skacz w bezpiecznym miejscu (miękkie podłoże, nic wokół), a gdy nagrywasz inne osoby — zapytaj, czy się zgadzają.')}
+    <p>Okno rotoskopii krok po kroku opisuje następny dział: <b>Rotoskopia (animacja z wideo)</b>.</p>` },
+
+  { cat: 'Rotoskopia (animacja z wideo)', html: `<h4>Animacja z nagrania — krok po kroku</h4>
+    <p><b>Rotoskopia</b> to stara sztuczka animatorów: zamiast wymyślać ruch, odrysowuje się go z filmu. Tutaj robi to edytor — z każdej klatki nagrania wycina postać i składa z nich Flipbook.</p>
+    <ol class="ge-steps">
+      <li>W Przeglądarce zawartości kliknij <b>＋ Dodaj › 🎬 Animacja z wideo (rotoskopia)</b> i wybierz plik. Możesz też po prostu <b>przeciągnąć plik wideo</b> na Przeglądarkę zawartości (jedno nagranie naraz).</li>
+      <li>Na górze okna wybierz <b>sposób wycinania</b> (tabela niżej).</li>
+      <li>Ustaw <b>Od</b> i <b>Do</b> — który kawałek nagrania ma być animacją — oraz <b>Klatki na sekundę</b>.</li>
+      <li>Przesuwaj suwak <b>Podgląd chwili</b> i patrz na prawe okienko <b>Klatka animacji</b>. Poprawiaj ustawienia, aż postać będzie ładnie wycięta na kilku różnych chwilach.</li>
+      <li>Kliknij <b>🎞 Utwórz animację</b>.</li>
+    </ol>
+    <p>Okno ma dwa podglądy: po lewej <b>Nagranie</b> (na nim klikasz i malujesz), po prawej <b>Klatka animacji</b> — dokładnie tak, jak będzie wyglądać w grze, na szachownicy oznaczającej przezroczystość.</p>
+
+    <h4>Sposób wycinania</h4>
+    <table class="ge-doc-table">
+      <tr><th>Sposób</th><th>Kiedy wybrać</th><th>Co ustawić</th></tr>
+      <tr><td><b>🟩 Jednolite tło</b></td><td>Nagranie na tle w jednym kolorze: zielona, niebieska albo biała ściana, prześcieradło, duży karton.</td><td>Narzędziem <b>💧 Kolor tła</b> kliknij tło na nagraniu. Potem <b>Tolerancja</b> i <b>Miękkie brzegi</b>.</td></tr>
+      <tr><td><b>📷 Nieruchoma kamera</b></td><td>Tło jest dowolne, ale kamera stoi w miejscu, a na początku albo końcu nagrania kadr jest pusty.</td><td>Przesuń <b>Podgląd chwili</b> na klatkę bez nikogo i kliknij <b>Ta klatka</b> przy <i>Puste tło w chwili</i>. Potem <b>Czułość</b>.</td></tr>
+      <tr><td><b>🤖 AI: wytnij osobę</b></td><td>Każde tło, także ruszająca się kamera. Działa tylko dla <b>ludzi</b> (nie dla kota czy zabawki).</td><td>Zwykle nic. Gdy wycina za dużo albo za mało — <b>Pewność AI</b>.</td></tr>
+      <tr><td><b>🦴 AI: szkielet → postać</b></td><td>Chcesz <b>ruch</b> z nagrania, ale w grze ma być narysowana postać, a nie zdjęcie (np. nie chcesz pokazywać swojej twarzy).</td><td>Rodzaj postaci i jej kolory w dziale <b>Postać</b>.</td></tr>
+    </table>
+    ${geZdTip('AI za pierwszym razem wczytuje model — to trwa kilka sekund. Model jest w edytorze, więc AI działa <b>bez internetu</b>, a nagranie nigdzie nie jest wysyłane.')}
+
+    <h4>Fragment nagrania</h4>
+    <ul class="ge-doc-list">
+      <li><b>Od / Do (s)</b> — początek i koniec kawałka nagrania. Zmiana „Od” przestawia też podgląd na tę chwilę, więc łatwo znaleźć dobrą klatkę startową.</li>
+      <li><b>Klatki na sekundę</b> — ile klatek animacji powstanie z każdej sekundy nagrania (i z jakim tempem Flipbook będzie grany). 8–14 wystarczy; więcej to płynniejszy ruch, ale większy arkusz.</li>
+      <li><b>Wysokość klatki (px)</b> — jak wysoka będzie klatka w arkuszu. Dla pixel artu 48–64, dla zwykłej postaci 128. Wszystkie animacje jednej postaci rób z <b>tą samą wysokością</b>.</li>
+      <li><b>Zapętlona</b> — Idle, Walk, Run tak, Jump i Land nie.</li>
+      <li><b>Postać w miejscu</b> — gdy na nagraniu przechodzisz przez kadr, edytor „cofa” postać do środka każdej klatki. Przy chodzie i biegu zawsze włączone — do przodu przesuwa postać gra.</li>
+    </ul>
+    <p>Pod podglądem widać licznik, np. <i>Animacja: 24 klatki, 2.00 s</i>. Jedna animacja może mieć najwyżej <b>120 klatek</b> — gdy jest więcej, skróć fragment albo zmniejsz liczbę klatek na sekundę.</p>
+    ${geZdTip('Jak znaleźć jeden cykl biegu? Przesuwaj <b>Podgląd chwili</b>, aż prawa stopa dotknie ziemi — wpisz ten czas w <b>Od</b>. Szukaj dalej następnego dotknięcia prawej stopy i wpisz je w <b>Do</b>. Wtedy pętla nie ma „szwu”.')}
+
+    <h4>Tło — dokładniejsze wycinanie</h4>
+    <table class="ge-doc-table">
+      <tr><th>Ustawienie</th><th>Co robi</th></tr>
+      <tr><td><b>Kolor tła</b></td><td>Kolor, który ma zniknąć. Najwygodniej wybrać go narzędziem 💧 na nagraniu.</td></tr>
+      <tr><td><b>Tolerancja</b></td><td>Jak bardzo inny kolor też liczy się jako tło. Za mało — zostają plamy tła; za dużo — znikają kawałki postaci w podobnym kolorze.</td></tr>
+      <tr><td><b>Miękkie brzegi</b> / <b>Czułość</b></td><td>Jak łagodnie postać przechodzi w przezroczystość. 0 — ostra krawędź (pixel art), więcej — gładsza, ale może zostać lekka poświata.</td></tr>
+      <tr><td><b>Usuń poświatę tła</b></td><td>Zielona ściana odbija się na ramionach i włosach — ta opcja zdejmuje zielony (albo niebieski) odcień z brzegów postaci.</td></tr>
+      <tr><td><b>Puste tło w chwili (s)</b></td><td>Klatka bez postaci, z którą edytor porównuje pozostałe. <b>Ta klatka</b> wpisuje chwilę z suwaka podglądu.</td></tr>
+      <tr><td><b>Pewność AI</b></td><td>Wyżej — AI wycina tylko to, czego jest pewne (mniej tła, ale może uciąć palce czy włosy). Niżej — wycina więcej.</td></tr>
+      <tr><td><b>Wygładzaj brzegi w czasie</b></td><td>Brzegi z AI lekko drgają między klatkami — ta opcja je uspokaja. Wyłącz przy bardzo szybkim ruchu, jeśli za ręką zostaje „smuga”.</td></tr>
+      <tr><td><b>Usuń drobne plamy</b></td><td>Kasuje małe kropki i okruchy tła dookoła postaci.</td></tr>
+    </table>
+
+    <h4>Pomóż edytorowi: narzędzia na nagraniu</h4>
+    <p>Pod podglądami jest pasek narzędzi. Wybrane narzędzie działa na lewym podglądzie (<b>Nagranie</b>); kliknij je jeszcze raz, żeby je wyłączyć.</p>
+    <ul class="ge-doc-list">
+      <li><b>💧 Kolor tła</b> (tylko <i>Jednolite tło</i>) — kliknij tło, żeby wybrać jego kolor.</li>
+      <li><b>🖌 Maluj tło</b> — zamaluj miejsca, w których <b>nigdy</b> nie ma postaci: ruszającą się firankę, cień, telewizor, drugą osobę. Zamalowane miejsce jest czerwone i znika na <b>każdej</b> klatce — AI też go nie widzi. Działa, gdy kamera stoi. Wielkość pędzla zmienia suwak <b>Pędzel</b>.</li>
+      <li><b>🧽 Gumka</b> — zdejmuje zamalowanie, np. gdy przez pomyłkę zamalujesz kawałek drogi, którą biegnie postać.</li>
+      <li><b>🎯 To postać</b> (<i>Jednolite tło</i> i <i>Nieruchoma kamera</i>) — kliknij postać, najlepiej na pierwszej klatce fragmentu. Zostanie tylko ona, nawet gdy w kadrze rusza się coś jeszcze (pies, druga osoba w tle). Edytor sam idzie za nią na następnych klatkach.</li>
+      <li><b>✖ Wyczyść</b> — usuwa całe zamalowanie i punkt „To postać”.</li>
+    </ul>
+    ${geZdWarn('Zamalowane tło nie przesuwa się razem z kamerą. Gdy nagranie było z ręki, zamiast malowania wybierz <b>AI: wytnij osobę</b>.')}
+
+    <h4>Wygląd</h4>
+    <table class="ge-doc-table">
+      <tr><th>Styl</th><th>Efekt</th></tr>
+      <tr><td><b>Oryginalne kolory</b></td><td>Postać wygląda jak na nagraniu.</td></tr>
+      <tr><td><b>Plakat</b></td><td>Mniej kolorów, płaskie plamy — trochę jak pixel art. <b>Liczba kolorów</b>: 2–8 na każdy kanał (mniej = bardziej płasko).</td></tr>
+      <tr><td><b>Kreskówka</b></td><td>Jak Plakat, a do tego ciemne kreski tam, gdzie kolor gwałtownie się zmienia — jak tusz w komiksie.</td></tr>
+      <tr><td><b>Sylwetka</b></td><td>Cała postać w jednym kolorze (<b>Kolor sylwetki</b>) — cień, duch, postać w tle albo zagadka „kto to?”.</td></tr>
+    </table>
+    <ul class="ge-doc-list">
+      <li><b>Kontur (px)</b> — obwódka wokół całej postaci; dzięki niej postać jest dobrze widoczna na każdym tle. 1–2 px zwykle wystarczy, 0 — bez konturu.</li>
+      <li><b>Kolor konturu i kresek</b> — kolor obwódki i kresek w stylu Kreskówka.</li>
+    </ul>
+
+    <h4>AI: szkielet → postać</h4>
+    <p>AI znajduje na każdej klatce 33 punkty ciała (głowa, barki, łokcie, dłonie, biodra, kolana, stopy) i rysuje na nich nową postać. Z nagrania zostaje tylko ruch.</p>
+    <ul class="ge-doc-list">
+      <li><b>Rodzaj: Ludzik</b> — postać z koszulką, spodniami, głową i oczami. Kolory: <b>Koszulka</b>, <b>Spodnie</b>, <b>Skóra</b>, a obrys — <b>Kontur</b>.</li>
+      <li><b>Rodzaj: Patyczak</b> — kreskowy ludzik w kolorze konturu, jak z marginesu zeszytu.</li>
+      <li>Ręka i noga dalej od kamery są rysowane pod spodem, więc ludzik ma głębię.</li>
+      <li>Gdy AI na jakiejś klatce nikogo nie znajdzie, edytor bierze sąsiednią, a cały ruch lekko wygładza — szkielet nie drży.</li>
+    </ul>
+    ${geZdTip('Ludzik to dobra baza do własnej postaci: wygeneruj go, a potem otwórz teksturę <i>T_…</i> w programie graficznym, dorysuj ubranie, włosy czy czapkę i zaimportuj z powrotem.')}
+
+    <h4>Generowanie</h4>
+    <p>Po <b>🎞 Utwórz animację</b> pasek pokazuje, ile klatek jest gotowych, co edytor właśnie robi i ile mniej więcej zostało. Klatki liczy kilka wątków naraz, więc edytor nie zamarza. <b>Przerwij</b> zatrzymuje pracę — nic nie zostaje dodane do projektu.</p>
+    <p>Na koniec w otwartym folderze Przeglądarki zawartości powstaje <b>nowy folder</b> o nazwie pliku wideo, a w nim:</p>
+    <ul class="ge-doc-list">
+      <li><b>T_Nazwa</b> — tekstura: wszystkie klatki w jednym arkuszu PNG z przezroczystym tłem,</li>
+      <li><b>S_Nazwa_1, S_Nazwa_2…</b> — sprite'y, po jednym na klatkę,</li>
+      <li><b>FB_Nazwa</b> — Flipbook z ustawionymi kl./s i zapętleniem. Od razu otwiera się w nowej karcie.</li>
+      <li><b>BP_Nazwa</b> — gotowa klasa aktora z tą animacją, żeby od razu postawić ją na poziomie i zobaczyć w grze.</li>
+    </ul>
+    <p>Zmień nazwę na <i>FB_Postac_Run</i> (albo Idle, Jump…) i przypisz Flipbook w Anim Source (dział <b>3. Anim Source</b>). Okno pamięta ustawienia (sposób, styl, kolory, wysokość) do następnego nagrania — inne są tylko <i>Od</i>, <i>Do</i> i pusta klatka tła.</p>
+
+    <h4>Gdy wycinanie nie wychodzi</h4>
+    <table class="ge-doc-table">
+      <tr><th>Objaw</th><th>Co zrobić</th></tr>
+      <tr><td>„Nie da się odczytać nagrania”</td><td>Zapisz nagranie jako <b>MP4 (H.264)</b> albo <b>WebM</b>. Gdy iPhone nagrywa w HEVC, w ustawieniach aparatu wybierz <i>Formaty › Najbardziej zgodne</i> albo przekonwertuj plik do MP4.</td></tr>
+      <tr><td>Zostają plamy tła</td><td>Zwiększ <b>Tolerancję</b> / <b>Czułość</b>, włącz <b>Usuń drobne plamy</b>, zamaluj problematyczne miejsca <b>🖌 Maluj tło</b>.</td></tr>
+      <tr><td>Postać ma dziury</td><td>Ubranie ma kolor podobny do tła — zmniejsz <b>Tolerancję</b>, a następnym razem ubierz się w kontrastowy kolor. Albo wybierz <b>AI: wytnij osobę</b>.</td></tr>
+      <tr><td>Wycina też cień albo drugą osobę</td><td><b>🎯 To postać</b> albo zamaluj to miejsce <b>🖌 Maluj tło</b>.</td></tr>
+      <tr><td>Zielona obwódka wokół postaci</td><td>Włącz <b>Usuń poświatę tła</b>, zmniejsz <b>Miękkie brzegi</b>, dodaj <b>Kontur</b> 1–2 px.</td></tr>
+      <tr><td>„AI nie widzi tu człowieka”</td><td>Postać jest za mała, ucięta przez kadr albo za ciemna. Na tej klatce jej nie ma? Zmień fragment (Od / Do).</td></tr>
+      <tr><td>AI ucina dłonie albo włosy</td><td>Zmniejsz <b>Pewność AI</b>.</td></tr>
+      <tr><td>Postać drga albo „pływa” w klatce</td><td>Kamera się ruszała — nagraj ze statywu. Przy chodzie włącz <b>Postać w miejscu</b>.</td></tr>
+      <tr><td>Przycisk „Utwórz animację” jest szary</td><td>Fragment jest pusty (<i>Do</i> przed <i>Od</i>) albo ma ponad 120 klatek — przeczytaj napis pod podglądem.</td></tr>
+      <tr><td>Generowanie trwa długo</td><td>AI liczy każdą klatkę osobno. Skróć fragment, zmniejsz kl./s albo — gdy tło jest jednolite — wybierz <i>Jednolite tło</i>, które jest dużo szybsze.</td></tr>
+    </table>` },
 
   { cat: '2. Flipbooki', html: `<h4>Z klatek robisz Flipbooki</h4>
     <p>Flipbook (<b>Animacja</b>, przedrostek FB_) to sprite'y pokazywane po kolei. Każda sekwencja w Anim Source to jeden Flipbook na kierunek.</p>
