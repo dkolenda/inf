@@ -54,7 +54,7 @@ html, body { height: 100%; margin: 0; background: #0d0d0d; }
 .ge-bp-parent b { color: #d8d8d8; }
 
 /* Edytor poziomu */
-.ge-level { grid-template-rows: 44px minmax(0, 1fr) 210px; }
+.ge-level { grid-template-rows: 44px minmax(0, 1fr) var(--ge-drawer-h, 210px); }
 .ge-level-main { min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 2px; }
 .ge-right { min-height: 0; display: grid; grid-template-rows: minmax(140px, 38%) minmax(0, 1fr); gap: 2px; }
 .ge-viewport { position: relative; flex: 1; min-height: 0; overflow: hidden; touch-action: none; }
@@ -145,6 +145,9 @@ html, body { height: 100%; margin: 0; background: #0d0d0d; }
 .ge-details .ge-panel-head button.ge-panel-tab.is-active,
 .ge-mode-tabs button.ge-panel-tab.is-active { background: #242424; color: #e6e6e6; }
 .ge-drawer .ge-panel-tab.has-error::after { content: '●'; margin-left: 6px; color: #e04545; }
+.ge-drawer { position: relative; }
+.ge-drawer-resize { position: absolute; top: 0; left: 0; right: 0; z-index: 5; height: 5px; cursor: ns-resize; touch-action: none; }
+.ge-drawer-resize:hover, .ge-drawer-resize.is-active { background: linear-gradient(#2a8cff 2px, transparent 2px); }
 .ge-drawer-body { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .ge-drawer-toggle { align-self: center; width: 24px; height: 22px; padding: 0; border: 0; border-radius: 4px; background: none; color: #9a9a9a; cursor: pointer; }
 .ge-drawer-toggle::before { content: '▾'; }
@@ -495,7 +498,7 @@ html, body { height: 100%; margin: 0; background: #0d0d0d; }
   .ge-bpage.has-code .ge-bp-main { grid-template-columns: 180px minmax(0, 1fr) 240px 300px; }
 }
 @media (max-width: 900px) {
-  .ge-level { grid-template-rows: 44px minmax(0, 1fr) 170px; }
+  .ge-level { grid-template-rows: 44px minmax(0, 1fr) var(--ge-drawer-h, 170px); }
   .ge-level-main { grid-template-columns: minmax(0, 1fr) 230px; }
   .ge-bp-main, .ge-bpage.has-code .ge-bp-main { grid-template-columns: minmax(0, 1fr) 230px; }
   .ge-bp-left, .ge-bpage.has-code .ge-code { display: none; }

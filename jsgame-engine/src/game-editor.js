@@ -87,6 +87,7 @@ function openGameEditor() {
     bpPanel: null,
     drawer: 'content',
     drawerOpen: true,
+    drawerHeight: geLoadDrawerHeight(),
     detTab: 'details',
     playing: null,
     undo: [],
@@ -644,6 +645,7 @@ function geBuildLevelPage(page) {
       </div>
     </div>
     <section class="ge-panel ge-drawer">
+      <div class="ge-drawer-resize" title="Przeciągnij, aby zmienić wysokość panelu" aria-hidden="true"></div>
       <div class="ge-panel-head">
         <button class="ge-panel-tab" type="button" data-ge="drawer" data-id="content">📁 Przeglądarka zawartości</button>
         <button class="ge-panel-tab" type="button" data-ge="drawer" data-id="log">📜 Dziennik</button>
@@ -652,6 +654,8 @@ function geBuildLevelPage(page) {
       </div>
       <div class="ge-drawer-body"></div>
     </section>`;
+  if (ge.drawerHeight) page.style.setProperty('--ge-drawer-h', `${ge.drawerHeight}px`);
+  page.querySelector('.ge-drawer-resize').addEventListener('pointerdown', geDrawerResizeDown);
   const vp = page.querySelector('.ge-viewport');
   vp.addEventListener('pointerdown', geVpDown);
   vp.addEventListener('pointermove', geVpMove);
@@ -1594,6 +1598,50 @@ function geRenderDetails() {
 function geToggleDrawer() {
   ge.drawerOpen = !ge.drawerOpen;
   ge.root.querySelector('.ge-level')?.classList.toggle('is-drawer-closed', !ge.drawerOpen);
+}
+
+const GE_DRAWER_H_KEY = 'jsgame-drawer-height';
+
+function geLoadDrawerHeight() {
+  try {
+    const h = Number(localStorage.getItem(GE_DRAWER_H_KEY));
+    return h > 0 ? h : null;
+  } catch {
+    return null;
+  }
+}
+
+// Górna krawędź panelu: przeciąganie zmienia jego wysokość (zapamiętywaną między uruchomieniami).
+function geDrawerResizeDown(event) {
+  if (event.button !== 0) return;
+  event.preventDefault();
+  const handle = event.currentTarget;
+  const page = handle.closest('.ge-level');
+  if (!page) return;
+  if (!ge.drawerOpen) geToggleDrawer();
+  handle.setPointerCapture(event.pointerId);
+  handle.classList.add('is-active');
+  const move = (e) => {
+    const rect = page.getBoundingClientRect();
+    const max = Math.max(80, rect.height - 44 - 120);
+    const h = Math.round(Math.min(max, Math.max(80, rect.bottom - e.clientY)));
+    ge.drawerHeight = h;
+    page.style.setProperty('--ge-drawer-h', `${h}px`);
+  };
+  const up = () => {
+    handle.classList.remove('is-active');
+    handle.removeEventListener('pointermove', move);
+    handle.removeEventListener('pointerup', up);
+    handle.removeEventListener('pointercancel', up);
+    try {
+      if (ge.drawerHeight) localStorage.setItem(GE_DRAWER_H_KEY, String(ge.drawerHeight));
+    } catch {
+      // Bez pamięci przeglądarki wysokość wróci do domyślnej po ponownym uruchomieniu.
+    }
+  };
+  handle.addEventListener('pointermove', move);
+  handle.addEventListener('pointerup', up);
+  handle.addEventListener('pointercancel', up);
 }
 
 function geRenderDrawer() {
