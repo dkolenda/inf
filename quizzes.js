@@ -1832,6 +1832,21 @@ const godotTask = {
   steps: []
 };
 
+// Zadanie „Programowanie”: własna gra w edytorze. Zalicza kod nauczyciela.
+// Miejsce na zdjęcie edytora — podmień .ct-art-placeholder na <img class="ct-art">.
+// Edytor to osobny program JSGame Engine (folder jsgame-engine).
+const editorGameTask = {
+  type: 'task',
+  id: 'programowanie/zadanie-gra-w-edytorze',
+  title: 'Programowanie',
+  prompt: 'Stwórz grę w edytorze',
+  hint: 'Otwórz program <b>JSGame Engine</b> i <b>stwórz własną grę</b>.',
+  doneHint: 'Stworzyłeś własną grę w edytorze.',
+  reward: 40,
+  layout: `<div class="ct-art ct-art-placeholder" role="img" aria-label="Miejsce na zdjęcie edytora">Zdjęcie edytora</div>`,
+  steps: []
+};
+
 // Gotowe skrypty gry „Kod Planszy” (board-code-game.js). Robot chodzi dzięki robot.gd — tak jak w Godocie.
 const boardRobotScript = [
   'extends CharacterBody2D',
@@ -2807,9 +2822,10 @@ const typingDefenseGame = {
   // Poziomy trudności: nagroda za ukończenie i mnożniki — prędkości potworów (speed),
   // czasu, przez jaki wzmocnienie leży na planszy (powerLife), i czasu działania zebranego wzmocnienia (powerDuration),
   // odstępu między wzmocnieniami (powerEvery) i pola rażenia Pioruna i Wybuchu (powerArea).
-  // shortWords — szansa, że cel dostanie słowo z krótszej połowy puli.
+  // shortWords — szansa, że cel dostanie słowo z krótszej połowy puli; bossWords — ile słów potrzebuje boss
+  // (bez tego pola tyle, ile w enemies.boss.words).
   difficulties: [
-    { id: 'easy', label: 'Łatwy', icon: '🐢', reward: 20, speed: 0.35, powerLife: 3, powerDuration: 2, powerEvery: 0.5, powerArea: 1.6, shortWords: 0.75, text: 'potwory dużo wolniejsze, krótsze słowa, wzmocnienia częściej, dłużej i z większym zasięgiem' },
+    { id: 'easy', label: 'Łatwy', icon: '🐢', reward: 20, speed: 0.175, bossWords: 4, powerLife: 3, powerDuration: 2, powerEvery: 0.5, powerArea: 1.6, shortWords: 0.75, text: 'potwory dużo wolniejsze, słabszy boss, krótsze słowa, wzmocnienia częściej, dłużej i z większym zasięgiem' },
     { id: 'normal', label: 'Normalny', icon: '⚔️', reward: 40, speed: 1, powerLife: 1, powerDuration: 1, powerEvery: 1, powerArea: 1, shortWords: 0, text: 'zwykła prędkość potworów' },
     { id: 'hard', label: 'Trudny', icon: '🔥', reward: 80, speed: 1.5, powerLife: 1, powerDuration: 1, powerEvery: 1, powerArea: 1, shortWords: 0, text: 'potwory szybsze, ale 2× więcej punktów' }
   ],

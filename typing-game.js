@@ -80,11 +80,13 @@ function renderTypingGame(topic, index, game) {
   setQuizProgress(0);
 
   const { fast, slow, boss } = game.enemies;
+  const easyBossWords = game.difficulties.find((level) => level.id === 'easy')?.bossWords;
+  const bossText = `${boss.words} słów${easyBossWords ? ` (na łatwym ${easyBossWords})` : ''}, od ${game.bossAt} pkt`;
   const body = app.querySelector('#quiz-body');
   body.className = 'quiz-body fg-intro';
   body.innerHTML = `
     <div class="bg-legend">
-      ${[[fast, '1 słowo'], [slow, '3 słowa'], [boss, `6 słów, od ${game.bossAt} pkt`]].map(([kind, text]) => `
+      ${[[fast, '1 słowo'], [slow, '3 słowa'], [boss, bossText]].map(([kind, text]) => `
         <span class="bg-legend-item">
           <span class="tg-legend-icon tg-${kind.id}" aria-hidden="true">${typingEnemyIcons[kind.id]}</span>
           <span><b>${kind.label}</b>${text}</span>
@@ -221,6 +223,12 @@ function pickTypingWord(pool, self) {
   return word;
 }
 
+// Ile słów trzeba wpisać, by pokonać potwora (wzmocnienie: 1). Poziom trudności może osłabić bossa (bossWords).
+function typingEnemyWords(kind) {
+  if (kind.id === 'boss' && typingGame.difficulty.bossWords) return typingGame.difficulty.bossWords;
+  return kind.words || 1;
+}
+
 function createTypingEntity({ type, kind, x, y }) {
   const state = typingGame;
   const element = document.createElement('div');
@@ -237,7 +245,8 @@ function createTypingEntity({ type, kind, x, y }) {
     wordElement: element.querySelector('.tg-word'),
     word: '',
     progress: 0,
-    hp: kind.words || 1,
+    words: typingEnemyWords(kind),
+    hp: typingEnemyWords(kind),
     x,
     y,
     done: false
@@ -280,8 +289,8 @@ function spawnTypingPower() {
 function renderTypingWord(entity) {
   const typed = entity.word.slice(0, entity.progress);
   const rest = entity.word.slice(entity.progress);
-  const pips = entity.kind.words > 1
-    ? `<span class="tg-pips">${Array.from({ length: entity.kind.words }, (_, pip) => `<i class="${pip < entity.hp ? 'is-on' : ''}"></i>`).join('')}</span>`
+  const pips = entity.words > 1
+    ? `<span class="tg-pips">${Array.from({ length: entity.words }, (_, pip) => `<i class="${pip < entity.hp ? 'is-on' : ''}"></i>`).join('')}</span>`
     : '';
   entity.wordElement.innerHTML = `<span class="tg-letters"><b>${typed}</b>${rest}</span>${pips}`;
 }
@@ -346,7 +355,8 @@ function updateTypingSpawns(dt) {
   if (!state.bossSpawned && state.score > game.bossAt) {
     state.bossSpawned = true;
     spawnTypingEnemy(game.enemies.boss);
-    showTypingBanner('Uwaga! Nadchodzi boss — potrzebuje aż 6 słów!');
+    const bossWords = typingEnemyWords(game.enemies.boss);
+    showTypingBanner(`Uwaga! Nadchodzi boss — potrzebuje aż ${bossWords} ${bossWords >= 2 && bossWords <= 4 ? 'słowa' : 'słów'}!`);
   }
 
   const enemies = aliveTypingEntities('enemy');
