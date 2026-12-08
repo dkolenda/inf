@@ -2792,9 +2792,10 @@ const typingDefenseGame = {
   // Poziomy trudności: nagroda za ukończenie i mnożniki — prędkości potworów (speed),
   // czasu, przez jaki wzmocnienie leży na planszy (powerLife), i czasu działania zebranego wzmocnienia (powerDuration),
   // odstępu między wzmocnieniami (powerEvery) i pola rażenia Pioruna i Wybuchu (powerArea).
-  // shortWords — szansa, że cel dostanie słowo z krótszej połowy puli.
+  // shortWords — szansa, że cel dostanie słowo z krótszej połowy puli; bossWords — ile słów potrzebuje boss
+  // (bez tego pola tyle, ile w enemies.boss.words).
   difficulties: [
-    { id: 'easy', label: 'Łatwy', icon: '🐢', reward: 20, speed: 0.35, powerLife: 3, powerDuration: 2, powerEvery: 0.5, powerArea: 1.6, shortWords: 0.75, text: 'potwory dużo wolniejsze, krótsze słowa, wzmocnienia częściej, dłużej i z większym zasięgiem' },
+    { id: 'easy', label: 'Łatwy', icon: '🐢', reward: 20, speed: 0.175, bossWords: 4, powerLife: 3, powerDuration: 2, powerEvery: 0.5, powerArea: 1.6, shortWords: 0.75, text: 'potwory dużo wolniejsze, słabszy boss, krótsze słowa, wzmocnienia częściej, dłużej i z większym zasięgiem' },
     { id: 'normal', label: 'Normalny', icon: '⚔️', reward: 40, speed: 1, powerLife: 1, powerDuration: 1, powerEvery: 1, powerArea: 1, shortWords: 0, text: 'zwykła prędkość potworów' },
     { id: 'hard', label: 'Trudny', icon: '🔥', reward: 80, speed: 1.5, powerLife: 1, powerDuration: 1, powerEvery: 1, powerArea: 1, shortWords: 0, text: 'potwory szybsze, ale 2× więcej punktów' }
   ],

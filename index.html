@@ -14,7 +14,7 @@
     <link rel="icon" href="assets/icons/favicon-32.png" sizes="32x32" type="image/png" />
     <link rel="apple-touch-icon" href="assets/icons/apple-touch-icon.png" />
     <meta name="apple-mobile-web-app-title" content="Informatyka" />
-    <link rel="stylesheet" href="styles.css?v=64" />
+    <link rel="stylesheet" href="styles.css?v=67" />
   </head>
   <body>
     <div id="app"></div>
@@ -34,6 +34,19 @@
 
       <main class="home-view">
         <section class="topics" aria-labelledby="topics-title">
+          <a
+            class="contest-banner"
+            href="#/konkurs"
+            aria-label="Poznaj międzynarodowy konkurs G4C Student Challenge 2026/27 — zobacz kategorie, tematy i kroki"
+          >
+            <img
+              src="assets/g4c-student-challenge-banner.png"
+              alt="G4C Student Challenge 2026/27. Stwórz grę cyfrową, grę planszową lub zaprojektuj bohatera."
+              width="2172"
+              height="724"
+              decoding="async"
+            />
+          </a>
           <div class="section-heading">
             <div>
               <p class="eyebrow">Wybierz swoją ścieżkę</p>
@@ -52,6 +65,203 @@
             <p>Wykonuj zadania, zdobywaj punkty i obserwuj, jak rosną Twoje umiejętności.</p>
           </div>
           <a class="secondary-button" href="#/sciezka/praca-na-komputerze">Wybierz zadanie</a>
+        </section>
+      </main>
+
+      <footer>
+        <span>Informatyczna Przygoda</span>
+        <span>Nauka przez działanie 🚀</span>
+      </footer>
+    </template>
+
+    <template id="contest-template">
+      <header class="topbar">
+        <a class="brand" href="#/" aria-label="Informatyczna Przygoda — strona główna">
+          <span class="brand-mark" aria-hidden="true">&lt;/&gt;</span>
+          <span>Informatyczna<br /><strong>Przygoda</strong></span>
+        </a>
+        <div class="header-progress" role="progressbar" aria-label="Postęp we wszystkich tematach" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"></div>
+        <div class="stats" aria-label="Twoje postępy">
+          <span class="stat stat-points"><span aria-hidden="true">◆</span><b>0</b><small>punktów</small></span>
+          <button class="avatar" type="button" aria-label="Profil ucznia">MK</button>
+        </div>
+      </header>
+
+      <main class="contest-view">
+        <a class="back-link" href="#/"><span aria-hidden="true">←</span> Wszystkie tematy</a>
+
+        <section class="contest-hero" aria-labelledby="contest-title">
+          <div class="contest-hero-copy">
+            <p class="contest-kicker">Międzynarodowy konkurs</p>
+            <h1 id="contest-title">G4C Student Challenge <span>2026/27</span></h1>
+            <p>Stwórz grę albo zaprojektuj bohatera, który pomaga innym. Twoja praca weźmie udział w konkursie razem z pracami uczniów z całego świata!</p>
+            <p>Prace można zgłaszać do <strong><time datetime="2027-03-29T23:59:00-07:00">29 marca 2027 r., godz. 23:59</time></strong> czasu pacyficznego.</p>
+            <div class="contest-links">
+              <a class="contest-official" href="https://learn.gamesforchange.org/student-challenge/competition" target="_blank" rel="noopener noreferrer">
+                Oficjalna strona konkursu (po angielsku) <span aria-hidden="true">↗</span>
+              </a>
+              <a
+                class="contest-official"
+                href="https://cdn.prod.website-files.com/6880b7bfda6519f232c26284/6ae21361edf142c2a6ff1df6_e2560f475c026aabb1c2e36d738a59aa_2026-2027%20G4C%20Student%20Challenge%20Competition%20Handbook%20v3%20%281%29.pdf"
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                Regulamin konkursu (PDF po angielsku) <span aria-hidden="true">↗</span>
+              </a>
+            </div>
+          </div>
+          <div class="contest-hero-art" aria-hidden="true">
+            <span class="contest-tile cat-hero">✏️</span>
+            <span class="contest-tile cat-board">🎲</span>
+            <span class="contest-tile cat-digital">🎮</span>
+          </div>
+        </section>
+
+        <section class="contest-section" aria-labelledby="contest-categories-title">
+          <div class="section-heading">
+            <div>
+              <p class="eyebrow">Kategorie</p>
+              <h2 id="contest-categories-title">Co możesz stworzyć?</h2>
+            </div>
+            <p>Wybierz jedną z trzech kategorii.</p>
+          </div>
+          <div class="contest-categories">
+            <article class="contest-category cat-hero">
+              <span class="topic-icon" aria-hidden="true">✏️</span>
+              <h3>Projekt bohatera</h3>
+              <p>Narysuj na kartce własnego bohatera gry i wymyśl jego historię.</p>
+              <span class="contest-badge"><span aria-hidden="true">👤</span> Praca indywidualna</span>
+            </article>
+            <article class="contest-category cat-board">
+              <span class="topic-icon" aria-hidden="true">🎲</span>
+              <h3>Gra planszowa</h3>
+              <p>Zbuduj grę z planszą, pionkami albo kartami, w którą można zagrać przy stole.</p>
+              <span class="contest-badge"><span aria-hidden="true">👥</span> Praca w zespole</span>
+            </article>
+            <article class="contest-category cat-digital">
+              <span class="topic-icon" aria-hidden="true">🎮</span>
+              <h3>Gra cyfrowa</h3>
+              <p>Zaprojektuj i zbuduj grę, w którą gra się na komputerze.</p>
+              <span class="contest-badge"><span aria-hidden="true">👥</span> Praca w zespole</span>
+            </article>
+          </div>
+        </section>
+
+        <section class="contest-section" aria-labelledby="contest-themes-title">
+          <div class="section-heading">
+            <div>
+              <p class="eyebrow">Tematy</p>
+              <h2 id="contest-themes-title">O czym ma być Twoja praca?</h2>
+            </div>
+            <p>Każda praca musi pasować do jednego z dwóch tematów. Wybierz ten, który bardziej Ci się podoba.</p>
+          </div>
+          <div class="contest-themes">
+            <article class="contest-theme theme-bounce">
+              <div class="contest-theme-head">
+                <span class="contest-theme-icon" aria-hidden="true">🌱</span>
+                <div>
+                  <span class="contest-theme-number">Temat 1</span>
+                  <h3 lang="en">Bounce Back</h3>
+                </div>
+              </div>
+              <p class="contest-theme-pl">„Nie poddawaj się!”</p>
+              <p>Gracz pomaga komuś albo czemuś stać się silniejszym i poradzić sobie z trudnościami.</p>
+              <p class="contest-theme-example"><b>Na przykład:</b> pomagasz wiosce odbudować ogród po burzy albo koledze uwierzyć w siebie po porażce.</p>
+            </article>
+            <article class="contest-theme theme-belong">
+              <div class="contest-theme-head">
+                <span class="contest-theme-icon" aria-hidden="true">🤝</span>
+                <div>
+                  <span class="contest-theme-number">Temat 2</span>
+                  <h3 lang="en">Everyone Belongs Here</h3>
+                </div>
+              </div>
+              <p class="contest-theme-pl">„Tu jest miejsce dla każdego”</p>
+              <p>Gra uczy, jak sprawić, żeby inni czuli się mile widziani i potrzebni w grupie.</p>
+              <p class="contest-theme-example"><b>Na przykład:</b> pomagasz nowej osobie w klasie znaleźć przyjaciół albo zapraszasz do zabawy kogoś, kto stoi z boku.</p>
+            </article>
+          </div>
+        </section>
+
+        <section class="contest-section" aria-labelledby="contest-steps-title">
+          <div class="section-heading">
+            <div>
+              <p class="eyebrow">Krok po kroku</p>
+              <h2 id="contest-steps-title">Jak przygotować pracę?</h2>
+            </div>
+            <p>Znajdź kolumnę ze swoją kategorią i wykonuj kroki od góry do dołu.</p>
+          </div>
+          <div class="contest-steps-wrap">
+            <table class="contest-steps">
+              <colgroup>
+                <col class="contest-steps-number-col" />
+                <col />
+                <col />
+                <col />
+              </colgroup>
+              <thead>
+                <tr>
+                  <td></td>
+                  <th scope="col" class="cat-hero"><span aria-hidden="true">✏️</span> Projekt bohatera</th>
+                  <th scope="col" class="cat-board"><span aria-hidden="true">🎲</span> Gra planszowa</th>
+                  <th scope="col" class="cat-digital"><span aria-hidden="true">🎮</span> Gra cyfrowa</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <th scope="row"><span class="contest-step-number" aria-hidden="true">1</span><span class="contest-step-label">Krok 1</span></th>
+                  <td class="cat-hero" data-label="Projekt bohatera"><strong>Przygotuj przybory</strong><p>Pracujesz samodzielnie. Przygotuj kartkę, ołówek, gumkę, kredki i mazaki.</p></td>
+                  <td class="cat-board" data-label="Gra planszowa"><strong>Znajdź zespół</strong><p>Zaproś koleżanki i kolegów, z którymi chcesz stworzyć grę.</p></td>
+                  <td class="cat-digital" data-label="Gra cyfrowa"><strong>Znajdź zespół</strong><p>Zaproś koleżanki i kolegów, z którymi chcesz stworzyć grę.</p></td>
+                </tr>
+                <tr>
+                  <th scope="row"><span class="contest-step-number" aria-hidden="true">2</span><span class="contest-step-label">Krok 2</span></th>
+                  <td class="cat-hero" data-label="Projekt bohatera"><strong>Wymyśl bohatera</strong><p>Wybierz temat i wymyśl, kim jest Twój bohater, jak wygląda i jaka jest jego historia.</p></td>
+                  <td class="cat-board" data-label="Gra planszowa"><strong>Wymyślcie grę</strong><p>Wybierzcie temat i wymyślcie, o czym będzie gra i jak się w nią gra.</p></td>
+                  <td class="cat-digital" data-label="Gra cyfrowa"><strong>Wymyślcie grę</strong><p>Wybierzcie temat i wymyślcie, o czym będzie gra i co robi w niej gracz.</p></td>
+                </tr>
+                <tr>
+                  <th scope="row"><span class="contest-step-number" aria-hidden="true">3</span><span class="contest-step-label">Krok 3</span></th>
+                  <td class="cat-hero" data-label="Projekt bohatera"><strong>Zgłoś się do nauczyciela</strong><p>Opowiedz nauczycielowi o swoim pomyśle na bohatera.</p></td>
+                  <td class="cat-board" data-label="Gra planszowa"><strong>Zgłoście się do nauczyciela</strong><p>Powiedzcie nauczycielowi, kto jest w zespole i jaki macie pomysł.</p></td>
+                  <td class="cat-digital" data-label="Gra cyfrowa"><strong>Zgłoście się do nauczyciela</strong><p>Powiedzcie nauczycielowi, kto jest w zespole i jaki macie pomysł.</p></td>
+                </tr>
+                <tr>
+                  <th scope="row"><span class="contest-step-number" aria-hidden="true">4</span><span class="contest-step-label">Krok 4</span></th>
+                  <td class="cat-hero" data-label="Projekt bohatera"><strong>Zaplanuj pracę</strong><p>Zrób szybki szkic ołówkiem i zdecyduj, jakich kolorów użyjesz.</p></td>
+                  <td class="cat-board" data-label="Gra planszowa"><strong>Zaplanujcie pracę</strong><p>Podzielcie się zadaniami: kto robi planszę, kto pionki i karty, a kto zapisuje zasady.</p></td>
+                  <td class="cat-digital" data-label="Gra cyfrowa"><strong>Zaplanujcie pracę</strong><p>Podzielcie się zadaniami: kto rysuje grafiki, kto programuje, a kto testuje grę.</p></td>
+                </tr>
+                <tr>
+                  <th scope="row"><span class="contest-step-number" aria-hidden="true">5</span><span class="contest-step-label">Krok 5</span></th>
+                  <td class="cat-hero" data-label="Projekt bohatera"><strong>Narysuj bohatera</strong><p>Narysuj i pokoloruj swojego bohatera na kartce.</p></td>
+                  <td class="cat-board" data-label="Gra planszowa"><strong>Zróbcie grę</strong><p>Przygotujcie planszę, pionki i karty. Zagrajcie kilka razy i poprawcie to, co nie działa.</p></td>
+                  <td class="cat-digital" data-label="Gra cyfrowa"><strong>Zróbcie grę</strong><p>Zbudujcie grę na komputerze. Testujcie ją i poprawiajcie błędy.</p></td>
+                </tr>
+                <tr>
+                  <th scope="row"><span class="contest-step-number" aria-hidden="true">6</span><span class="contest-step-label">Krok 6</span></th>
+                  <td class="cat-hero" data-label="Projekt bohatera"><strong>Opisz po angielsku</strong><p>Napisz po angielsku kilka zdań o tym, kim jest Twój bohater i jaka jest jego historia.</p></td>
+                  <td class="cat-board" data-label="Gra planszowa"><strong>Opiszcie po angielsku</strong><p>Napiszcie po angielsku, o czym jest gra i jakie ma zasady.</p></td>
+                  <td class="cat-digital contest-skip" data-label="Gra cyfrowa"><strong>Ten krok pomijacie</strong><p>Przejdźcie od razu do kroku 7.</p></td>
+                </tr>
+                <tr>
+                  <th scope="row"><span class="contest-step-number" aria-hidden="true">7</span><span class="contest-step-label">Krok 7</span></th>
+                  <td class="cat-hero" data-label="Projekt bohatera"><strong>Zgłoś pracę</strong><p>Zgłoś gotowy rysunek z opisem do konkursu razem z nauczycielem.</p></td>
+                  <td class="cat-board" data-label="Gra planszowa"><strong>Zgłoście pracę</strong><p>Zgłoście gotową grę z opisem do konkursu razem z nauczycielem.</p></td>
+                  <td class="cat-digital" data-label="Gra cyfrowa"><strong>Zgłoście pracę</strong><p>Zgłoście gotową grę do konkursu razem z nauczycielem.</p></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <section class="motivation contest-help" aria-labelledby="contest-help-title">
+          <div class="motivation-icon" aria-hidden="true">🙋</div>
+          <div>
+            <p class="eyebrow">Pomoc jest blisko</p>
+            <h2 id="contest-help-title">Potrzebujesz rady albo pomocy?</h2>
+            <p>Zawsze możesz poprosić któregoś z edukatorów o radę lub pomoc przy projekcie. Pytaj śmiało!</p>
+          </div>
         </section>
       </main>
 
@@ -197,12 +407,12 @@
       <canvas class="confetti-canvas" id="confetti-canvas" aria-hidden="true"></canvas>
     </dialog>
 
-    <script src="quizzes.js?v=56"></script>
+    <script src="quizzes.js?v=57"></script>
     <script src="file-game.js?v=5"></script>
     <script src="balloon-game.js?v=1"></script>
     <script src="network-game.js?v=7"></script>
     <script src="fake-news-game.js?v=1"></script>
-    <script src="typing-game.js?v=3"></script>
+    <script src="typing-game.js?v=4"></script>
     <script src="teacher-code.js?v=1"></script>
     <script src="computer-task.js?v=5"></script>
     <script src="coloring-game.js?v=6"></script>
@@ -210,7 +420,7 @@
     <script src="code-game.js?v=9"></script>
     <script src="board-code-game.js?v=2"></script>
     <script src="kosmo-kroki.js?v=16"></script>
-    <script src="app.js?v=36"></script>
+    <script src="app.js?v=37"></script>
     <script src="pwa.js?v=1"></script>
   </body>
 </html>
