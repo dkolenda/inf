@@ -14,7 +14,7 @@
     <link rel="icon" href="assets/icons/favicon-32.png" sizes="32x32" type="image/png" />
     <link rel="apple-touch-icon" href="assets/icons/apple-touch-icon.png" />
     <meta name="apple-mobile-web-app-title" content="Informatyka" />
-    <link rel="stylesheet" href="styles.css?v=67" />
+    <link rel="stylesheet" href="styles.css?v=71" />
   </head>
   <body>
     <div id="app"></div>
@@ -54,6 +54,22 @@
             </div>
             <p>Każdy temat to osobna przygoda. Zacznij od dowolnego miejsca.</p>
           </div>
+          <a
+            class="game-project-banner"
+            href="#/projekt-gra"
+            aria-label="Mini projekt: zagraj w wybraną grę i przygotuj o niej prezentację lub film"
+          >
+            <span class="game-project-banner-copy">
+              <span class="game-project-badge">Mini projekt</span>
+              <strong>Zagraj. Opowiedz. Zainspiruj.</strong>
+              <span>Wybierz grę i przygotuj prezentację lub film.</span>
+            </span>
+            <span class="game-project-banner-art" aria-hidden="true">
+              <span class="game-project-controller">🎮</span>
+              <span class="game-project-screen"><i>▶</i><b></b><b></b></span>
+            </span>
+            <span class="game-project-banner-action">Zobacz projekt</span>
+          </a>
           <div class="topic-grid" id="topic-grid"></div>
         </section>
 
@@ -271,6 +287,109 @@
       </footer>
     </template>
 
+    <template id="game-project-template">
+      <header class="topbar game-project-topbar">
+        <a class="brand" href="#/" aria-label="Informatyczna Przygoda — strona główna">
+          <span class="brand-mark" aria-hidden="true">&lt;/&gt;</span>
+          <span>Informatyczna<br /><strong>Przygoda</strong></span>
+        </a>
+        <div class="header-progress" role="progressbar" aria-label="Postęp we wszystkich tematach" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"></div>
+        <div class="stats" aria-label="Twoje postępy">
+          <span class="stat stat-points"><span aria-hidden="true">◆</span><b>0</b><small>punktów</small></span>
+          <button class="avatar" type="button" aria-label="Profil ucznia">MK</button>
+        </div>
+      </header>
+
+      <main class="game-project-view">
+        <a class="back-link" href="#/"><span aria-hidden="true">←</span> Wszystkie tematy</a>
+
+        <section class="game-project-hero" aria-labelledby="game-project-title">
+          <div class="game-project-hero-copy">
+            <p class="game-project-kicker">Mini projekt z informatyki</p>
+            <h1 id="game-project-title">Zagraj i opowiedz o grze</h1>
+            <p>Zagraj w wybraną grę i przygotuj prezentację albo film. Opowiedz, dlaczego po nią sięgasz, skąd bierze się jej ocena PEGI i jak gra próbuje wpływać na Twoje decyzje.</p>
+          </div>
+          <div class="game-project-hero-art" aria-hidden="true">
+            <span>🎮</span>
+            <span>📊</span>
+            <span>🎬</span>
+          </div>
+        </section>
+
+        <section class="game-project-section" aria-labelledby="game-project-steps-title">
+          <div class="section-heading">
+            <div>
+              <p class="eyebrow">Twoja misja</p>
+              <h2 id="game-project-steps-title">Projekt krok po kroku</h2>
+            </div>
+            <p>Notuj najważniejsze spostrzeżenia podczas grania — później łatwiej będzie ułożyć z nich ciekawą opowieść.</p>
+          </div>
+          <ol class="game-project-steps">
+            <li><span aria-hidden="true">1</span><div><strong>Wybierz grę</strong><p>Może to być gra komputerowa, konsolowa, mobilna, przeglądarkowa lub planszowa.</p></div></li>
+            <li><span aria-hidden="true">2</span><div><strong>Zagraj i obserwuj</strong><p>Zapisz przykłady z rozgrywki, które wykorzystasz w prezentacji lub filmie.</p></div></li>
+            <li><span aria-hidden="true">3</span><div><strong>Zbierz materiały</strong><p>Przygotuj notatki oraz własne lub dozwolone ilustracje. Zapisz źródła materiałów.</p></div></li>
+            <li><span aria-hidden="true">4</span><div><strong>Stwórz i zaprezentuj</strong><p>Wybierz prezentację albo film i opowiedz klasie o swojej grze.</p></div></li>
+          </ol>
+        </section>
+
+        <section class="game-project-section" aria-labelledby="game-project-content-title">
+          <div class="section-heading">
+            <div>
+              <p class="eyebrow">Plan pracy</p>
+              <h2 id="game-project-content-title">Co jeszcze warto opowiedzieć?</h2>
+            </div>
+            <p>Nie zdradzaj całej fabuły. Pokaż to, co pomoże innym zrozumieć grę i zdecydować, czy chcą w nią zagrać.</p>
+          </div>
+          <ul class="game-project-checklist">
+            <li><span aria-hidden="true">✓</span><div><strong>Tytuł i twórcy</strong><p>Podaj nazwę gry, studio lub autora oraz platformę.</p></div></li>
+            <li><span aria-hidden="true">✓</span><div><strong>Cel i zasady</strong><p>Wyjaśnij, na czym polega rozgrywka i co robi gracz.</p></div></li>
+            <li><span aria-hidden="true">✓</span><div><strong>Oprawa gry</strong><p>Opowiedz o grafice, muzyce, dźwiękach lub wykonaniu.</p></div></li>
+            <li><span aria-hidden="true">✓</span><div><strong>Dlaczego sięgasz po tę grę?</strong><p>Powiedz, co zachęciło Cię do zagrania i co sprawia, że chcesz wracać.</p></div></li>
+            <li><span aria-hidden="true">✓</span><div><strong>Ocena PEGI</strong><p>Podaj <a href="https://pegi.info/pl/search-pegi">ocenę PEGI</a> i wyjaśnij, dlaczego gra ją otrzymała.</p></div></li>
+            <li>
+              <span aria-hidden="true">✓</span>
+              <div>
+                <strong><a href="https://gameshift.nrw/wp-content/uploads/2025/08/Dark-Patterns-Broschuere-auf-Polnisch_GAMESHIFT-NRW.pdf#page=2">Dark game patterns</a></strong>
+                <p>Wskaż, czy i jak gra wywiera presję, by wracać, grać dłużej lub kupować.</p>
+              </div>
+            </li>
+            <li><span aria-hidden="true">✓</span><div><strong>Twoja opinia</strong><p>Powiedz, co było ciekawe, trudne albo zaskakujące.</p></div></li>
+            <li><span aria-hidden="true">✓</span><div><strong>Ocena i polecenie</strong><p>Oceń grę i wyjaśnij, komu warto ją polecić.</p></div></li>
+            <li><span aria-hidden="true">✓</span><div><strong>Źródła</strong><p>Podaj skąd pochodzą wykorzystane obrazy, informacje i muzyka.</p></div></li>
+          </ul>
+        </section>
+
+        <section class="game-project-section" aria-labelledby="game-project-format-title">
+          <div class="section-heading">
+            <div>
+              <p class="eyebrow">Ty wybierasz</p>
+              <h2 id="game-project-format-title">Prezentacja czy film?</h2>
+            </div>
+            <p>W obu wersjach liczą się własne słowa, czytelna forma i ciekawy sposób opowiadania.</p>
+          </div>
+          <div class="game-project-formats">
+            <article>
+              <span aria-hidden="true">📊</span>
+              <div><h3>Prezentacja</h3><p>Przygotuj około 15 slajdów. Użyj krótkich haseł i obrazów, a resztę opowiedz własnymi słowami.</p></div>
+            </article>
+            <article>
+              <span aria-hidden="true">🎬</span>
+              <div><h3>Film</h3><p>Nagraj film trwający do 10 minut. Możesz połączyć narrację, fragmenty rozgrywki, zdjęcia lub własne rysunki.</p></div>
+            </article>
+          </div>
+          <div class="game-project-note">
+            <span aria-hidden="true">💡</span>
+            <p><strong>Zaproś rodzica lub opiekuna do przygotowania pracy.</strong> Pokaż mu fragment rozgrywki, sprawdźcie razem PEGI i porozmawiajcie o tym, co sprawia, że chcesz wracać do gry.</p>
+          </div>
+        </section>
+      </main>
+
+      <footer>
+        <span>Informatyczna Przygoda</span>
+        <span>Nauka przez działanie 🚀</span>
+      </footer>
+    </template>
+
     <template id="path-template">
       <header class="topbar path-topbar">
         <a class="brand" href="#/" aria-label="Wróć na stronę główną">
@@ -420,7 +539,7 @@
     <script src="code-game.js?v=9"></script>
     <script src="board-code-game.js?v=2"></script>
     <script src="kosmo-kroki.js?v=21"></script>
-    <script src="app.js?v=37"></script>
+    <script src="app.js?v=38"></script>
     <script src="pwa.js?v=1"></script>
   </body>
 </html>

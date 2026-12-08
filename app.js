@@ -129,6 +129,7 @@ const lessonIcons = { done: '✓', todo: '★' };
 const app = document.querySelector('#app');
 const homeTemplate = document.querySelector('#home-template');
 const contestTemplate = document.querySelector('#contest-template');
+const gameProjectTemplate = document.querySelector('#game-project-template');
 const pathTemplate = document.querySelector('#path-template');
 const quizTemplate = document.querySelector('#quiz-template');
 const dialog = document.querySelector('#lesson-dialog');
@@ -471,6 +472,14 @@ function renderContest() {
   document.title = 'Konkurs G4C Student Challenge — Informatyczna Przygoda';
   document.querySelector('meta[name="theme-color"]').content = '#6e48bd';
   app.replaceChildren(contestTemplate.content.cloneNode(true));
+  syncStudentProfile();
+  window.scrollTo({ top: 0, behavior: 'instant' });
+}
+
+function renderGameProject() {
+  document.title = 'Mini projekt o grze — Informatyczna Przygoda';
+  document.querySelector('meta[name="theme-color"]').content = '#1cb0f6';
+  app.replaceChildren(gameProjectTemplate.content.cloneNode(true));
   syncStudentProfile();
   window.scrollTo({ top: 0, behavior: 'instant' });
 }
@@ -1701,6 +1710,7 @@ function route() {
     return;
   }
   if (/^#\/konkurs\/?$/.test(window.location.hash)) renderContest();
+  else if (/^#\/projekt-gra\/?$/.test(window.location.hash)) renderGameProject();
   else if (match?.[2]) renderQuiz(match[1], Number(match[2]) - 1);
   else if (match) renderPath(match[1]);
   else renderHome();
